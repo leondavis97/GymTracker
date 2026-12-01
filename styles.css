@@ -184,3 +184,18 @@ label.field { display: block; font-size: 13px; color: var(--muted); font-weight:
 .celebrate { text-align: center; padding: 8px 0 4px; }
 .celebrate .em { font-size: 54px; }
 .celebrate .xp { font-size: 36px; font-weight: 800; color: var(--accent); }
+
+/* Reihenfolge ändern */
+.list-head { margin: 4px 4px -4px; align-items: center; }
+.move-row { gap: 6px; align-items: stretch; }
+.move-row .list-item { flex: 1 1 0; }
+.move-row .list-item { margin-bottom: 6px; justify-content: center; }
+.list-item:disabled, .icon-btn:disabled { opacity: .35; }
+.rlist { position: relative; }
+.rrow { display: flex; align-items: center; gap: 6px; padding: 6px 6px 6px 0; background: var(--card); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 6px; }
+.rrow.skipped .rname { opacity: .55; }
+.rrow .rname { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.rrow .rname small { color: var(--muted); }
+.grip { flex: none; width: 46px; height: 44px; display: grid; place-items: center; font-size: 20px; color: var(--muted); cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.rlist.sorting .rrow { transition: transform .15s ease; }
+.rlist.sorting .rrow.dragging { transition: none; position: relative; z-index: 2; box-shadow: 0 8px 24px rgba(0,0,0,.25); border-color: var(--accent); cursor: grabbing; }
