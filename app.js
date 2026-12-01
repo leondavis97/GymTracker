@@ -244,6 +244,7 @@ function viewWorkout() {
       <button class="icon-btn" data-a="detectLoc" aria-label="Ort per GPS erkennen">🛰️</button>
     </div>`}
   </section>
+  ${w.items.length > 1 ? `<div class="row between list-head"><span class="muted small">${w.items.length} Übungen</span><button class="link small" data-a="openReorder" data-src="workout">↕ Reihenfolge ändern</button></div>` : ''}
   ${w.items.length ? w.items.map(itemCard).join('') : `<div class="card empty"><i>➕</i>Füge deine erste Übung hinzu.</div>`}
   <button class="big secondary" data-a="openPicker" data-target="workout">+ Übung hinzufügen</button>
   <textarea data-f="note" placeholder="Notiz zum Training (optional)">${esc(w.note || '')}</textarea>
@@ -410,6 +411,7 @@ function viewPlanEdit() {
   return `<div class="row between"><button class="link" data-a="cancelPlan">‹ Zurück</button>${S.plans.some(x => x.id === p.id) ? `<button class="link danger" data-a="deletePlan">Löschen</button>` : ''}</div>
   <div class="page-title">${S.plans.some(x => x.id === p.id) ? 'Plan bearbeiten' : 'Neuer Plan'}</div>
   <section class="card"><label class="field">Name</label><input data-p="name" value="${esc(p.name)}" placeholder="z. B. Push Day"></section>
+  ${p.items.length > 1 ? `<div class="row between list-head"><span class="muted small">${p.items.length} Übungen</span><button class="link small" data-a="openReorder" data-src="plan">↕ Reihenfolge ändern</button></div>` : ''}
   ${p.items.map((it, i) => `<section class="card"><div class="row between"><h3 class="grow">${esc(exById(it.exId).name)}</h3>
       <button class="icon-btn" data-a="planMove" data-i="${i}">↑</button><button class="icon-btn" data-a="planRemove" data-i="${i}">✕</button></div>
     <div class="row" style="margin-top:10px"><div class="grow"><label class="field">Sätze</label><input inputmode="numeric" data-p="sets" data-i="${i}" value="${esc(it.sets)}"></div>
@@ -488,12 +490,21 @@ function sheetHTML() {
   if (s.type === 'startChoice') return `<h2>Welcher Plan?</h2><div style="margin-top:12px">${planRows()}</div>
     <button class="list-item" data-a="startFree"><span><b>Ohne Plan</b><br><small>Übungen frei hinzufügen</small></span><span>›</span></button>
     <button class="link" data-a="newPlanHome">+ Neuen Plan erstellen</button>`;
+  if (s.type === 'reorder') return `<div class="row between"><h2>Reihenfolge</h2><button class="btn primary" data-a="closeReorder">Fertig</button></div>
+    <div class="muted small" style="margin:4px 0 12px">Am Griff ☰ ziehen oder ⤒ / ⤓ für ganz oben / ganz unten.</div>
+    <div class="rlist" id="rlist">${reorderList().map((it, i, a) => `<div class="rrow ${it.skipped ? 'skipped' : ''}" data-i="${i}">
+      <span class="grip" aria-label="Ziehen zum Verschieben">☰</span>
+      <span class="rname grow"><b>${esc(exById(it.exId).name)}</b>${it.skipped ? ' <small>⏭ übersprungen</small>' : ''}</span>
+      <button class="icon-btn" data-a="reorderTo" data-i="${i}" data-to="0" aria-label="Ganz nach oben" ${i ? '' : 'disabled'}>⤒</button>
+      <button class="icon-btn" data-a="reorderTo" data-i="${i}" data-to="${a.length - 1}" aria-label="Ganz nach unten" ${i < a.length - 1 ? '' : 'disabled'}>⤓</button></div>`).join('')}</div>`;
   if (s.type === 'itemMenu') { const it = S.active.items[s.idx], n = S.active.items.length;
     return `<h2>${esc(exById(it.exId).name)}</h2><div style="margin-top:12px">
     <button class="list-item" data-a="swapItem" data-i="${s.idx}"><span>⇄ Auf andere Übung ausweichen</span><span>›</span></button>
     ${it.note === undefined ? `<button class="list-item" data-a="addNote" data-i="${s.idx}"><span>📝 Gerät / Notiz hinzufügen</span><span>›</span></button>` : ''}
-    ${s.idx > 0 ? `<button class="list-item" data-a="moveItem" data-i="${s.idx}" data-d="-1"><span>↑ Nach oben</span></button>` : ''}
-    ${s.idx < n - 1 ? `<button class="list-item" data-a="moveItem" data-i="${s.idx}" data-d="1"><span>↓ Nach unten</span></button>` : ''}
+    ${n > 1 ? `<div class="row move-row">
+      <button class="list-item grow" data-a="moveItem" data-i="${s.idx}" data-to="0" ${s.idx > 0 ? '' : 'disabled'}><span>⤒ Ganz oben</span></button>
+      <button class="list-item grow" data-a="moveItem" data-i="${s.idx}" data-to="${n - 1}" ${s.idx < n - 1 ? '' : 'disabled'}><span>⤓ Ganz unten</span></button></div>
+    <button class="list-item" data-a="openReorder" data-src="workout"><span>↕ Reihenfolge ändern</span><span>›</span></button>` : ''}
     <button class="list-item danger" data-a="removeItem" data-i="${s.idx}"><span>✕ Aus dem Training entfernen</span></button></div>`; }
   if (s.type === 'backfill') return `<h2>${s.edit ? 'Datum & Zeit' : 'Training nachtragen'}</h2>
     ${s.edit ? '' : '<div class="muted small">Für ein Training, das du vergessen hast einzutragen. Danach trägst du Übungen und Sätze wie gewohnt ein.</div>'}
@@ -535,10 +546,53 @@ function pickList(q) {
       : `<button class="list-item" data-a="pick" data-id="${e.id}"><span>${esc(e.name)}</span><small>${e.kind === 'cardio' ? 'Cardio' : ''}</small></button>`).join('');
   }).join('');
 }
+/* ---------- Reihenfolge ändern (Drag & Drop + ganz oben/unten) ---------- */
+const reorderList = () => ui.sheet && ui.sheet.src === 'plan' ? ui.editPlan.items : S.active ? S.active.items : [];
+function moveTo(a, from, to) { if (from === to || from < 0 || from >= a.length) return; to = Math.max(0, Math.min(a.length - 1, to)); a.splice(to, 0, a.splice(from, 1)[0]); }
+function reorderMove(from, to) { moveTo(reorderList(), from, to); if (ui.sheet.src !== 'plan') save(); render(); }
+let drag = null;
+document.addEventListener('pointerdown', e => {
+  const grip = e.target.closest('.grip'); if (!grip || drag) return;
+  const row = grip.closest('.rrow'), list = row.parentElement, panel = row.closest('.panel');
+  const rows = [...list.children], from = rows.indexOf(row), rects = rows.map(r => r.getBoundingClientRect());
+  const step = rows.length > 1 ? rects[1].top - rects[0].top : rects[0].height;
+  drag = { id: e.pointerId, row, rows, rects, from, to: from, step, panel, y0: e.clientY, s0: panel.scrollTop, y: e.clientY };
+  e.preventDefault(); try { grip.setPointerCapture(e.pointerId); } catch (_) {}
+  row.classList.add('dragging'); list.classList.add('sorting');
+  drag.raf = requestAnimationFrame(dragTick);
+});
+function dragLayout() {
+  const d = drag, dy = d.y - d.y0 + d.panel.scrollTop - d.s0;
+  d.row.style.transform = `translateY(${dy}px)`;
+  const c = d.rects[d.from].top + d.rects[d.from].height / 2 + dy;
+  const to = d.to = d.rects.filter((r, k) => k !== d.from && r.top + r.height / 2 < c).length;
+  d.rows.forEach((r, k) => { if (r === d.row) return; const sh = d.from < k && k <= to ? -d.step : to <= k && k < d.from ? d.step : 0; r.style.transform = sh ? `translateY(${sh}px)` : ''; });
+}
+function dragTick() {
+  if (!drag) return;
+  // Am Rand automatisch scrollen, damit lange Listen gehen
+  const p = drag.panel.getBoundingClientRect(), edge = 70;
+  if (drag.y < p.top + edge) drag.panel.scrollTop -= Math.ceil((p.top + edge - drag.y) / 6);
+  else if (drag.y > p.bottom - edge) drag.panel.scrollTop += Math.ceil((drag.y - p.bottom + edge) / 6);
+  dragLayout(); drag.raf = requestAnimationFrame(dragTick);
+}
+document.addEventListener('pointermove', e => { if (drag && e.pointerId === drag.id) { drag.y = e.clientY; e.preventDefault(); } }, { passive: false });
+function dragEnd(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag; drag = null; cancelAnimationFrame(d.raf);
+  d.rows.forEach(r => { r.style.transform = ''; }); d.row.classList.remove('dragging'); d.row.parentElement.classList.remove('sorting');
+  if (e.type === 'pointerup' && d.to !== d.from) reorderMove(d.from, d.to);
+}
+document.addEventListener('pointerup', dragEnd);
+document.addEventListener('pointercancel', dragEnd);
+document.addEventListener('touchmove', e => { if (drag) e.preventDefault(); }, { passive: false });
+
 function renderSheet() {
   const el = $('#sheet');
   if (!ui.sheet) { el.hidden = true; el.innerHTML = ''; return; }
-  el.hidden = false; el.innerHTML = `<div class="panel"><div class="grab"></div>${sheetHTML()}</div>`;
+  const panel = el._sheet === ui.sheet && el.querySelector('.panel');
+  if (panel) { panel.innerHTML = `<div class="grab"></div>${sheetHTML()}`; return; }
+  el._sheet = ui.sheet; el.hidden = false; el.innerHTML = `<div class="panel"><div class="grab"></div>${sheetHTML()}</div>`;
 }
 
 /* ========== Render ========== */
@@ -763,7 +817,10 @@ const ACT = {
   removeSet: async d => { const it = S.active.items[d.i], last = it.sets[it.sets.length - 1]; if (!last) return;
     if (last.done && !await ask(`Abgehakten Satz ${it.sets.length} löschen?`)) return; it.sets.pop(); save(); render(); },
   removeItem: async d => { ui.sheet = null; if (await ask('Übung aus dem Training entfernen?')) { S.active.items.splice(d.i, 1); save(); } render(); },
-  moveItem: d => { const i = +d.i, j = i + (+d.d || -1), a = S.active.items; ui.sheet = null; if (j >= 0 && j < a.length) { [a[j], a[i]] = [a[i], a[j]]; save(); } render(); },
+  moveItem: d => { ui.sheet = null; moveTo(S.active.items, +d.i, +d.to); save(); render(); toast(+d.to ? 'Ganz nach unten verschoben' : 'Ganz nach oben verschoben'); },
+  openReorder: d => { ui.sheet = { type: 'reorder', src: d.src }; render(); },
+  closeReorder: () => { ui.sheet = null; render(); },
+  reorderTo: d => { reorderMove(+d.i, +d.to); },
   toggleSet: (d, el) => {
     const s = S.active.items[d.i].sets[d.s];
     if (!s.done) {
