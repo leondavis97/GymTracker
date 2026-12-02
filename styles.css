@@ -199,3 +199,14 @@ label.field { display: block; font-size: 13px; color: var(--muted); font-weight:
 .grip { flex: none; width: 46px; height: 44px; display: grid; place-items: center; font-size: 20px; color: var(--muted); cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .rlist.sorting .rrow { transition: transform .15s ease; }
 .rlist.sorting .rrow.dragging { transition: none; position: relative; z-index: 2; box-shadow: 0 8px 24px rgba(0,0,0,.25); border-color: var(--accent); cursor: grabbing; }
+
+/* Ziehen direkt in der Liste */
+.dhead { gap: 4px; }
+.cgrip { width: 30px; height: 40px; margin: -6px 2px 0 -8px; font-size: 18px; align-self: flex-start; }
+.dlist.collapsed .dcard > :not(.dhead) { display: none; }
+.dlist.collapsed .dcard .dhead .target, .dlist.collapsed .dcard .dhead .muted, .dlist.collapsed .dcard .dhead button { display: none; }
+.dlist.collapsed .dcard .dhead { align-items: center !important; }
+.dlist.collapsed .cgrip { margin-top: 0; align-self: center; }
+.dlist.collapsed .dcard { padding-top: 12px; padding-bottom: 12px; }
+.dlist.sorting .dcard { transition: transform .15s ease; }
+.dlist.sorting .dcard.dragging { transition: none; position: relative; z-index: 5; box-shadow: 0 10px 28px rgba(0,0,0,.28); border-color: var(--accent); }

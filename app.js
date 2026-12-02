@@ -245,7 +245,7 @@ function viewWorkout() {
     </div>`}
   </section>
   ${w.items.length > 1 ? `<div class="row between list-head"><span class="muted small">${w.items.length} Übungen</span><button class="link small" data-a="openReorder" data-src="workout">↕ Reihenfolge ändern</button></div>` : ''}
-  ${w.items.length ? w.items.map(itemCard).join('') : `<div class="card empty"><i>➕</i>Füge deine erste Übung hinzu.</div>`}
+  ${w.items.length ? `<div class="dlist" data-src="workout">${w.items.map(itemCard).join('')}</div>` : `<div class="card empty"><i>➕</i>Füge deine erste Übung hinzu.</div>`}
   <button class="big secondary" data-a="openPicker" data-target="workout">+ Übung hinzufügen</button>
   <textarea data-f="note" placeholder="Notiz zum Training (optional)">${esc(w.note || '')}</textarea>
   <button class="big primary" data-a="finishWorkout">${w.past ? 'Nachtrag speichern ✓' : 'Training beenden 🏁'}</button>
@@ -261,7 +261,7 @@ function setsStr(exId, sets) {
 const stepOf = (exId, f) => f === 'r' ? 1 : isCardio(exId) ? 0.5 : (S.settings.step || 2.5);
 
 function itemCard(it, i) {
-  if (it.skipped) return `<section class="card ex ex-skip" id="ex${i}"><div class="row between"><div class="grow"><h3>⏭ ${esc(exById(it.exId).name)}</h3><div class="muted small">Übersprungen${it.sets.some(x => x.done) ? ', abgehakte Sätze bleiben gespeichert' : ''}</div></div>
+  if (it.skipped) return `<section class="card ex ex-skip dcard" id="ex${i}"><div class="row between dhead"><span class="grip cgrip" aria-label="Ziehen zum Verschieben">☰</span><div class="grow"><h3>⏭ ${esc(exById(it.exId).name)}</h3><div class="muted small">Übersprungen${it.sets.some(x => x.done) ? ', abgehakte Sätze bleiben gespeichert' : ''}</div></div>
     <button class="btn" data-a="skipItem" data-i="${i}">Rückgängig</button></div></section>`;
   const ex = exById(it.exId), cardio = ex.kind === 'cardio', loc = S.active.locationId, prev = lastSets(it.exId, S.active.id, loc);
   const otherGym = prev && ex.machine && loc && prev.locId && prev.locId !== loc;
@@ -270,8 +270,8 @@ function itemCard(it, i) {
   const meta = [it.target ? 'Ziel ' + esc(it.target) : '', prev ? `Letztes Mal${prevGym}: ${setsStr(it.exId, prev.sets)}` : (it.target ? '' : ex.muscle)].filter(Boolean).join(' · ');
   const allDone = it.sets.length && it.sets.every(x => x.done);
   const field = (j, s, f, mode) => `<div class="step"><button data-a="step" data-i="${i}" data-s="${j}" data-f="${f}" data-d="-1" aria-label="weniger">−</button><input inputmode="${mode}" data-f="${f}" data-i="${i}" data-s="${j}" value="${esc(s[f])}" placeholder="${ph(j, f)}"><button data-a="step" data-i="${i}" data-s="${j}" data-f="${f}" data-d="1" aria-label="mehr">+</button></div>`;
-  return `<section class="card ex ${allDone ? 'ex-done' : ''}" id="ex${i}">
-    <div class="row between" style="align-items:flex-start"><div class="grow"><h3>${allDone ? '✓ ' : ''}${esc(ex.name)}</h3>
+  return `<section class="card ex dcard ${allDone ? 'ex-done' : ''}" id="ex${i}">
+    <div class="row between dhead" style="align-items:flex-start"><span class="grip cgrip" aria-label="Ziehen zum Verschieben">☰</span><div class="grow"><h3>${allDone ? '✓ ' : ''}${esc(ex.name)}</h3>
       ${it.subFor ? `<div class="target">⇄ statt ${esc(exById(it.subFor).name)}</div>` : ''}
       <div class="muted small">${meta}</div>
       ${otherGym ? `<div class="target">Anderes Gym, Gewichte evtl. nicht vergleichbar</div>` : ''}</div>
@@ -412,11 +412,11 @@ function viewPlanEdit() {
   <div class="page-title">${S.plans.some(x => x.id === p.id) ? 'Plan bearbeiten' : 'Neuer Plan'}</div>
   <section class="card"><label class="field">Name</label><input data-p="name" value="${esc(p.name)}" placeholder="z. B. Push Day"></section>
   ${p.items.length > 1 ? `<div class="row between list-head"><span class="muted small">${p.items.length} Übungen</span><button class="link small" data-a="openReorder" data-src="plan">↕ Reihenfolge ändern</button></div>` : ''}
-  ${p.items.map((it, i) => `<section class="card"><div class="row between"><h3 class="grow">${esc(exById(it.exId).name)}</h3>
+  <div class="dlist" data-src="plan">${p.items.map((it, i) => `<section class="card dcard" id="pl${i}"><div class="row between dhead"><span class="grip cgrip" aria-label="Ziehen zum Verschieben">☰</span><h3 class="grow">${esc(exById(it.exId).name)}</h3>
       <button class="icon-btn" data-a="planMove" data-i="${i}">↑</button><button class="icon-btn" data-a="planRemove" data-i="${i}">✕</button></div>
     <div class="row" style="margin-top:10px"><div class="grow"><label class="field">Sätze</label><input inputmode="numeric" data-p="sets" data-i="${i}" value="${esc(it.sets)}"></div>
     <div class="grow"><label class="field">${isCardio(it.exId) ? 'Minuten' : 'Wdh. (z. B. 8–12)'}</label><input data-p="reps" data-i="${i}" value="${esc(it.reps)}"></div></div>
-    <div class="chips" style="margin-top:10px;align-items:center">${(it.alts || []).map((a, k) => `<button class="chip" data-a="planAltRemove" data-i="${i}" data-k="${k}">oder ${esc(exById(a).name)} ✕</button>`).join('')}<button class="link small" data-a="openPicker" data-target="planAlt" data-i="${i}">+ Variante</button></div></section>`).join('')}
+    <div class="chips" style="margin-top:10px;align-items:center">${(it.alts || []).map((a, k) => `<button class="chip" data-a="planAltRemove" data-i="${i}" data-k="${k}">oder ${esc(exById(a).name)} ✕</button>`).join('')}<button class="link small" data-a="openPicker" data-target="planAlt" data-i="${i}">+ Variante</button></div></section>`).join('')}</div>
   <button class="big secondary" data-a="openPicker" data-target="plan">+ Übung hinzufügen</button>
   <button class="big primary" data-a="savePlan">Plan speichern</button>`;
 }
@@ -547,22 +547,31 @@ function pickList(q) {
   }).join('');
 }
 /* ---------- Reihenfolge ändern (Drag & Drop + ganz oben/unten) ---------- */
-const reorderList = () => ui.sheet && ui.sheet.src === 'plan' ? ui.editPlan.items : S.active ? S.active.items : [];
+const reorderList = src => (src || (ui.sheet && ui.sheet.src)) === 'plan' ? ui.editPlan.items : S.active ? S.active.items : [];
 function moveTo(a, from, to) { if (from === to || from < 0 || from >= a.length) return; to = Math.max(0, Math.min(a.length - 1, to)); a.splice(to, 0, a.splice(from, 1)[0]); }
-function reorderMove(from, to) { moveTo(reorderList(), from, to); if (ui.sheet.src !== 'plan') save(); render(); }
+function reorderMove(from, to, src) { src = src || ui.sheet.src; moveTo(reorderList(src), from, to); if (src !== 'plan') save(); render(); }
+// Ziehen funktioniert im Blatt (.rrow) und direkt in der Liste (.dcard, Karten klappen beim Ziehen zu)
 let drag = null;
+const scroller = el => el ? { get: () => el.scrollTop, set: v => { el.scrollTop = v; }, box: () => el.getBoundingClientRect() }
+  : { get: () => window.scrollY, set: v => window.scrollTo(0, v), box: () => { const nav = document.querySelector('nav'), bar = document.querySelector('.wbar'); return { top: bar ? Math.max(0, bar.getBoundingClientRect().bottom) : 0, bottom: nav ? nav.getBoundingClientRect().top : innerHeight }; } };
 document.addEventListener('pointerdown', e => {
   const grip = e.target.closest('.grip'); if (!grip || drag) return;
-  const row = grip.closest('.rrow'), list = row.parentElement, panel = row.closest('.panel');
-  const rows = [...list.children], from = rows.indexOf(row), rects = rows.map(r => r.getBoundingClientRect());
-  const step = rows.length > 1 ? rects[1].top - rects[0].top : rects[0].height;
-  drag = { id: e.pointerId, row, rows, rects, from, to: from, step, panel, y0: e.clientY, s0: panel.scrollTop, y: e.clientY };
+  const row = grip.closest('.rrow, .dcard'), list = row.parentElement, inPage = row.classList.contains('dcard');
+  const sc = scroller(inPage ? null : row.closest('.panel'));
   e.preventDefault(); try { grip.setPointerCapture(e.pointerId); } catch (_) {}
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+  if (inPage) { // zuklappen und gegriffene Karte unter den Finger holen
+    list.classList.add('collapsed');
+    const r = row.getBoundingClientRect(); sc.set(sc.get() + (r.top + r.height / 2) - e.clientY);
+  }
+  const rows = [...list.children], from = rows.indexOf(row), rects = rows.map(r => r.getBoundingClientRect());
+  const gap = rows.length > 1 ? rects[1].top - rects[0].bottom : 0;
+  drag = { id: e.pointerId, row, rows, rects, from, to: from, step: rects[from].height + gap, sc, list, inPage, src: list.dataset.src, y0: e.clientY, s0: sc.get(), y: e.clientY };
   row.classList.add('dragging'); list.classList.add('sorting');
   drag.raf = requestAnimationFrame(dragTick);
 });
 function dragLayout() {
-  const d = drag, dy = d.y - d.y0 + d.panel.scrollTop - d.s0;
+  const d = drag, dy = d.y - d.y0 + d.sc.get() - d.s0;
   d.row.style.transform = `translateY(${dy}px)`;
   const c = d.rects[d.from].top + d.rects[d.from].height / 2 + dy;
   const to = d.to = d.rects.filter((r, k) => k !== d.from && r.top + r.height / 2 < c).length;
@@ -571,17 +580,19 @@ function dragLayout() {
 function dragTick() {
   if (!drag) return;
   // Am Rand automatisch scrollen, damit lange Listen gehen
-  const p = drag.panel.getBoundingClientRect(), edge = 70;
-  if (drag.y < p.top + edge) drag.panel.scrollTop -= Math.ceil((p.top + edge - drag.y) / 6);
-  else if (drag.y > p.bottom - edge) drag.panel.scrollTop += Math.ceil((drag.y - p.bottom + edge) / 6);
+  const p = drag.sc.box(), edge = 80;
+  if (drag.y < p.top + edge) drag.sc.set(drag.sc.get() - Math.ceil((p.top + edge - drag.y) / 5));
+  else if (drag.y > p.bottom - edge) drag.sc.set(drag.sc.get() + Math.ceil((drag.y - p.bottom + edge) / 5));
   dragLayout(); drag.raf = requestAnimationFrame(dragTick);
 }
 document.addEventListener('pointermove', e => { if (drag && e.pointerId === drag.id) { drag.y = e.clientY; e.preventDefault(); } }, { passive: false });
 function dragEnd(e) {
   if (!drag || e.pointerId !== drag.id) return;
   const d = drag; drag = null; cancelAnimationFrame(d.raf);
-  d.rows.forEach(r => { r.style.transform = ''; }); d.row.classList.remove('dragging'); d.row.parentElement.classList.remove('sorting');
-  if (e.type === 'pointerup' && d.to !== d.from) reorderMove(d.from, d.to);
+  d.rows.forEach(r => { r.style.transform = ''; }); d.row.classList.remove('dragging'); d.list.classList.remove('sorting', 'collapsed');
+  const moved = e.type === 'pointerup' && d.to !== d.from;
+  if (moved) reorderMove(d.from, d.to, d.inPage ? d.src : null);
+  if (d.inPage) { const el = document.getElementById((d.src === 'plan' ? 'pl' : 'ex') + (moved ? d.to : d.from)); if (el) el.scrollIntoView({ block: 'center' }); }
 }
 document.addEventListener('pointerup', dragEnd);
 document.addEventListener('pointercancel', dragEnd);
