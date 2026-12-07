@@ -4,7 +4,7 @@ Persönlicher Gym Tracker als PWA (Web-App, die sich wie eine native App aufs iP
 Kein Framework, kein Build-Schritt, keine Kosten.
 
 ## Stack
-- **Frontend:** reines HTML/CSS/JavaScript (`index.html`, `styles.css`, `app.js`)
+- **Frontend:** reines HTML/CSS/JavaScript (`index.html`, `styles.css`, `app.js`, `nutrition.js`)
 - **Datenbank:** IndexedDB im Browser, also lokal auf dem iPhone (offline, privat, kostenlos)
 - **Offline:** Service Worker (`sw.js`), App-Manifest (`manifest.webmanifest`)
 - **Hosting (geplant):** GitHub Pages, kostenlos
@@ -18,7 +18,11 @@ Kein Framework, kein Build-Schritt, keine Kosten.
 - Orte (Gyms) per GPS speichern und beim Start automatisch erkennen
 - Statistik: Trainings pro Woche, Kraftverlauf (geschätztes 1RM), Max-Gewicht, Volumen, Muskelgruppen, Orte, Körpergewicht
 - Gamification: XP, Level mit Titeln, Wochen-Streak (Wochenziel einstellbar), persönliche Rekorde, 15 Erfolge
-- Backup als JSON exportieren/importieren
+- Ernährung: Tageslog mit Kcal und Makros (Eiweiß, Kohlenhydrate, Fett) je Mahlzeit, 7-Tage-Verlauf
+  - Barcode-Scan mit der Kamera (`lib/zxing.min.js`, ZXing, MIT) und Produktdaten aus [Open Food Facts](https://world.openfoodfacts.org) (kostenlos, ODbL)
+  - Nicht gefunden? Einmal selbst eintragen, beim nächsten Scan kennt die App das Produkt
+  - Kcal-Rechner (Mifflin-St Jeor) mit Ziel Diät / Halten / Aufbau, Tagesziel frei anpassbar
+- Backup als JSON exportieren/importieren (inkl. Ernährung)
 
 ## Lokal testen (MacBook)
 ```bash
