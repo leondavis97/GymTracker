@@ -1014,6 +1014,16 @@ if (isStandalone) {
   document.addEventListener('focusout', settleViewport);
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') settleViewport(); });
 }
+// Bei offener Tastatur das Sheet in den sichtbaren Bereich legen, damit Suchergebnisse nicht verdeckt sind
+function fitSheet() {
+  const el = $('#sheet'), vv = window.visualViewport; if (!el || !vv) return;
+  if (el.hidden || !isTyping() || vv.height > window.innerHeight - 60) { el.style.top = ''; el.style.height = ''; return; }
+  el.style.top = vv.offsetTop + 'px'; el.style.height = vv.height + 'px';
+}
+window.visualViewport?.addEventListener('resize', fitSheet);
+window.visualViewport?.addEventListener('scroll', fitSheet);
+document.addEventListener('focusin', () => setTimeout(fitSheet, 50));
+document.addEventListener('focusout', () => setTimeout(fitSheet, 50));
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') idbPut(JSON.parse(JSON.stringify(S))); else syncWake(); });
 
 /* ========== Start ========== */
