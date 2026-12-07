@@ -58,7 +58,7 @@ const MACHINE_RX = /presse|turm|kabel|butterfly|latziehen|maschine|gerät|beinst
 const fresh = () => ({
   v: 1,
   exercises: DEFAULT_EX.map(([name, muscle, kind]) => ({ id: uid(), name, muscle, kind: kind || 'weight', machine: !kind && MACHINE_RX.test(name) })),
-  workouts: [], locations: [], plans: [], body: [], active: null,
+  workouts: [], locations: [], plans: [], body: [], active: null, foods: [], meals: [], nutri: null,
   settings: { weeklyGoal: 3, rest: 0, autoLoc: true, r2: 1, step: 2.5, wake: true }
 });
 let S = fresh();
@@ -452,7 +452,7 @@ function viewMore() {
     <div class="muted small">Alle Daten liegen nur auf diesem Gerät. Exportiere ab und zu ein Backup (z. B. in iCloud Drive).</div>
     <div class="row wrap" style="margin-top:10px"><button class="btn primary" data-a="exportData">Backup exportieren</button>
       <label class="btn" style="cursor:pointer">Backup importieren<input type="file" accept="application/json,.json" id="importIn" hidden></label></div>
-    <div class="muted small" style="margin-top:10px">${A.count} Trainings · ${S.body.length} Gewichtseinträge · ${S.plans.length} Pläne</div>
+    <div class="muted small" style="margin-top:10px">${A.count} Trainings · ${S.body.length} Gewichtseinträge · ${S.plans.length} Pläne · ${(S.meals || []).length} Essenseinträge</div>
     <button class="link danger" data-a="resetAll" style="margin-top:6px">Alle Daten löschen</button>
   </section>
   <div class="section-title">Aufs iPhone installieren</div>
@@ -532,6 +532,7 @@ function sheetHTML() {
     ${s.prs.length ? `<div class="section-title">Neue Rekorde</div><div class="card stack">${s.prs.map(id => `<div>⭐ ${esc(exById(id).name)}</div>`).join('')}</div>` : ''}
     ${s.ach.length ? `<div class="section-title">Neue Erfolge</div><div class="ach">${s.ach.map(id => { const a = ACH.find(x => x[0] === id); return `<div><i>${a[1]}</i>${a[2]}</div>`; }).join('')}</div>` : ''}
     <button class="big primary" data-a="closeSheet">Weiter</button>`;
+  if (s.type[0] === 'f' && typeof foodSheetHTML === 'function') return foodSheetHTML(s);
   return '';
 }
 function pickList(q) {
@@ -616,6 +617,7 @@ function render() {
   document.querySelectorAll('#nav button').forEach(b => { b.classList.toggle('on', b.dataset.view === ui.view); b.classList.toggle('live', b.dataset.view === 'home' && !!S.active); });
   $('#nav-home').textContent = S.active ? 'Training' : 'Heute';
   renderSheet(); renderRest(); syncWake();
+  if (typeof scanCheck === 'function') scanCheck();
 }
 /* Bildschirm an lassen, solange ein Training läuft (Screen Wake Lock, iOS 16.4+) */
 let wakeLock = null;
@@ -924,6 +926,7 @@ document.addEventListener('input', e => {
     save();
   } else if (d.p && ui.editPlan) {
     if (d.p === 'name') ui.editPlan.name = t.value; else ui.editPlan.items[d.i][d.p] = t.value;
+  } else if (typeof foodInput === 'function' && foodInput(t)) {
   } else if (t.id === 'pickQ') { ui.sheet.q = t.value; $('#pickList').innerHTML = pickList(t.value); }
 });
 document.addEventListener('change', e => {
