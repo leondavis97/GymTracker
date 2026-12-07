@@ -912,8 +912,43 @@ const ACT = {
 };
 
 /* ========== Events ========== */
+// Sheet schließen (Tipp daneben oder nach unten wischen)
+function dismissSheet() { if (ui.sheet && ui.sheet.type === 'confirm') answer(false); else if (ui.sheet && ui.sheet.type !== 'summary') { ui.sheet = null; render(); } else ACT.closeSheet(); }
+// Nach unten wischen zum Schließen: greift, wenn der Inhalt ganz oben ist (oder am Griff gezogen wird)
+let swipe = null;
+document.addEventListener('touchstart', e => {
+  const panel = e.target.closest && e.target.closest('#sheet .panel');
+  if (!panel || drag || e.touches.length > 1 || e.target.closest('.grip, select, input[type=range]')) { swipe = null; return; }
+  const t = e.touches[0];
+  swipe = { panel, x0: t.clientX, y0: t.clientY, t0: Date.now(), dy: 0, on: false, grab: !!e.target.closest('.grab'), top: panel.scrollTop <= 0 };
+}, { passive: true });
+document.addEventListener('touchmove', e => {
+  const s = swipe; if (!s || drag) return;
+  const t = e.touches[0], dx = t.clientX - s.x0, dy = t.clientY - s.y0;
+  if (!s.on) {
+    if (Math.abs(dx) > Math.abs(dy) || dy < 0 && Math.abs(dy) > 8) { swipe = null; return; }
+    if (dy > 8 && (s.grab || (s.top && s.panel.scrollTop <= 0))) {
+      s.on = true; s.y0 = t.clientY; s.panel.style.transition = 'none'; s.panel.style.animation = 'none';
+      if (document.activeElement && document.activeElement.blur && isTyping()) document.activeElement.blur();
+    } else return;
+  }
+  e.preventDefault();
+  s.dy = Math.max(0, t.clientY - s.y0);
+  s.panel.style.transform = `translateY(${s.dy}px)`;
+}, { passive: false });
+function swipeEnd() {
+  const s = swipe; swipe = null; if (!s || !s.on) return;
+  const p = s.panel, fast = s.dy > 40 && s.dy / Math.max(1, Date.now() - s.t0) > 0.5;
+  p.style.transition = 'transform .2s ease-out';
+  if (s.dy > Math.min(140, p.offsetHeight * 0.3) || fast) {
+    p.style.transform = 'translateY(100%)';
+    setTimeout(dismissSheet, 180);
+  } else { p.style.transform = ''; setTimeout(() => { p.style.transition = ''; }, 220); }
+}
+document.addEventListener('touchend', swipeEnd);
+document.addEventListener('touchcancel', swipeEnd);
 document.addEventListener('click', e => {
-  if (e.target.id === 'sheet') { if (ui.sheet && ui.sheet.type === 'confirm') answer(false); else if (ui.sheet && ui.sheet.type !== 'summary') { ui.sheet = null; render(); } else ACT.closeSheet(); return; }
+  if (e.target.id === 'sheet') { dismissSheet(); return; }
   const el = e.target.closest('[data-a]'); if (!el) return;
   const fn = ACT[el.dataset.a]; if (fn) { e.preventDefault(); fn(el.dataset, el, e); }
 });
