@@ -142,7 +142,9 @@ label.field { display: block; font-size: 13px; color: var(--muted); font-weight:
   background: var(--bg); width: 100%; max-width: 640px; max-height: 88vh; overflow-y: auto; border-radius: 22px 22px 0 0;
   padding: 10px 16px calc(var(--safe-b) + 20px); animation: up .22s ease-out;
 }
-#sheet .grab { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 12px; }
+#sheet .grab { width: 40px; height: 5px; border-radius: 3px; background: var(--line); margin: 0 auto 12px; position: relative; }
+#sheet .grab::before { content: ""; position: absolute; left: -60px; right: -60px; top: -14px; bottom: -12px; }
+#sheet .panel { overscroll-behavior: contain; will-change: transform; }
 @keyframes up { from { transform: translateY(40px); opacity: .4; } }
 .list-item { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; text-align: left; padding: 13px 14px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; margin-bottom: 6px; }
 .list-item small { color: var(--muted); }
