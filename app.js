@@ -917,12 +917,14 @@ function dismissSheet() { if (ui.sheet && ui.sheet.type === 'confirm') answer(fa
 // Nach unten wischen zum Schließen: greift, wenn der Inhalt ganz oben ist (oder am Griff gezogen wird)
 let swipe = null;
 document.addEventListener('touchstart', e => {
-  const panel = e.target.closest && e.target.closest('#sheet .panel');
+  const onDim = e.target.id === 'sheet', panel = onDim ? e.target.querySelector('.panel') : e.target.closest && e.target.closest('#sheet .panel');
   if (!panel || drag || e.touches.length > 1 || e.target.closest('.grip, select, input[type=range]')) { swipe = null; return; }
   const t = e.touches[0];
-  swipe = { panel, x0: t.clientX, y0: t.clientY, t0: Date.now(), dy: 0, on: false, grab: !!e.target.closest('.grab'), top: panel.scrollTop <= 0 };
+  swipe = { panel, x0: t.clientX, y0: t.clientY, t0: Date.now(), dy: 0, on: false, grab: onDim || !!e.target.closest('.grab'), top: panel.scrollTop <= 0 };
 }, { passive: true });
 document.addEventListener('touchmove', e => {
+  // Hintergrund nie mitscrollen, solange ein Sheet offen ist
+  if (ui.sheet && !drag) { const p = e.target.closest && e.target.closest('#sheet .panel'); if (!p || p.scrollHeight <= p.clientHeight + 1) e.preventDefault(); }
   const s = swipe; if (!s || drag) return;
   const t = e.touches[0], dx = t.clientX - s.x0, dy = t.clientY - s.y0;
   if (!s.on) {
