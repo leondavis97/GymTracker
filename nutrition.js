@@ -142,15 +142,18 @@ function foodRows(list, act) {
     return `<div class="frow"><button class="fmain" data-a="${act}" data-id="${f.id || ''}" data-i="${i}"><b>${esc(f.name)}</b>${f.brand ? ` <small>${esc(f.brand)}</small>` : ''}<br><small>${k != null ? fmt(k, 0) + ' kcal' : '? kcal'} / 100 ${unitOf(f)} · ${macroLine(f)}</small></button>
       <button class="fquick" data-a="fQuick" data-act="${act}" data-id="${f.id || ''}" data-i="${i}" aria-label="${fmt(g, 0)} ${unitOf(f)} direkt hinzufügen"><b>+</b><small>${fmt(g, 0)} ${unitOf(f)}</small></button></div>`; }).join('');
 }
+const CATS = [['all', 'Alle'], ['drink', '🥤 Getränke'], ['dish', '🍽 Gerichte']];
+const inCat = (f, cat) => cat === 'drink' ? unitOf(f) === 'ml' : cat === 'dish' ? f.src === 'dish' || !!f.dish : true;
 function fList(q) {
-  const qq = q.trim().toLowerCase(), all = [...(S.foods || [])];
+  const s = ui.sheet, cat = s.cat || 'all', qq = q.trim().toLowerCase(), all = (S.foods || []).filter(f => inCat(f, cat));
   const hits = qq ? all.filter(f => (f.name + ' ' + (f.brand || '') + ' ' + (f.code || '')).toLowerCase().includes(qq)) : all;
   hits.sort((a, b) => (b.last || 0) - (a.last || 0));
-  const s = ui.sheet, online = qq.length >= 2, dishes = online ? (s.dishes = findDishes(qq, hits)) : [];
+  const online = qq.length >= 2 && cat !== 'dish', browse = !qq && cat !== 'all';
+  const dishes = s.dishes = qq.length >= 2 || browse ? findDishes(qq, hits, cat) : [];
   const res = online && s.res && s.resQ ? s.res : null;
   return `${hits.length ? `<div class="section-title" style="margin-top:4px">${qq ? 'Deine Lebensmittel' : 'Zuletzt verwendet'}</div>${foodRows(hits.slice(0, qq ? 5 : 30), 'fPick')}`
-    : qq ? '' : '<div class="muted small" style="margin:6px 4px 12px">Tippe zum Suchen, z. B. „Skyr“ oder „Haferflocken“. Oder scanne einen Barcode.</div>'}
-  ${dishes.length ? `<div class="section-title">Gerichte · Richtwerte</div>${foodRows(dishes, 'fPickDish')}` : ''}
+    : qq || browse ? '' : '<div class="muted small" style="margin:6px 4px 12px">Tippe zum Suchen, z. B. „Skyr“ oder „Haferflocken“. Oder scanne einen Barcode.</div>'}
+  ${dishes.length ? `<div class="section-title">${cat === 'drink' ? 'Getränke' : 'Gerichte'} · Richtwerte</div>${foodRows(dishes, 'fPickDish')}` : ''}
   ${online ? `<div class="section-title row between"><span>Open Food Facts</span>${s.busy ? '<span class="spin" aria-label="Lädt"></span>' : ''}</div>
     ${res && res.length ? foodRows(res, 'fPickOff') : s.err ? `<div class="muted small" style="margin:4px 4px 10px">${esc(s.err)}</div>`
       : res && !s.busy ? `<div class="muted small" style="margin:4px 4px 10px">Nichts gefunden. Leg es unten selbst an.</div>` : s.busy ? '' : ''}` : ''}`;
@@ -180,6 +183,7 @@ function foodSheetHTML(s) {
     <div class="chips" style="margin-top:10px">${MEALS.map((n, m) => `<button class="chip ${m === s.m ? 'on' : ''}" data-a="fMeal" data-m="${m}">${n}</button>`).join('')}</div>
     <div class="row" style="margin:12px 0"><input id="fQ" placeholder="Suchen, z. B. Skyr" autocomplete="off" enterkeyhint="search" value="${esc(s.q || '')}" class="grow">
       <button class="icon-btn" data-a="fScan" aria-label="Barcode scannen">📷</button></div>
+    <div class="chips cats" style="margin:-4px 0 8px">${CATS.map(([v, l]) => `<button class="chip ${(s.cat || 'all') === v ? 'on' : ''}" data-a="fCat" data-v="${v}">${l}</button>`).join('')}</div>
     <div id="fList">${fList(s.q || '')}</div>
     <button class="big secondary" data-a="fNewFood">+ Eigenes Lebensmittel anlegen</button>
     <button class="big primary" id="fAddDone" data-a="fAddClose" ${s.added ? '' : 'hidden'}>Fertig</button>`;
@@ -318,32 +322,33 @@ async function lookupCode(code) {
 // Live-Suche beim Tippen: Search-a-licious (für Suche gedacht), bei Fehler die klassische Suche (max. 10/min erlaubt)
 const offCache = new Map(); let searchT, searchSeq = 0; const legacyHits = [];
 const SEARCH_ERR = 'Online-Suche gerade nicht erreichbar. Versuch es gleich nochmal oder scanne den Barcode.';
-async function searchSal(q) {
+async function searchSal(q, cat) {
   const url = qq => `https://search.openfoodfacts.org/search?q=${encodeURIComponent(qq)}&langs=de&page_size=30&fields=${OFF_FIELDS},product_name_de`;
+  if (cat === 'drink') q += ' categories_tags:"en:beverages"';
   let d = await offFetch(url(`${q} countries_tags:"en:germany"`));
   if (!d || !Array.isArray(d.hits)) throw new Error('sal');
   if (!d.hits.length) d = await offFetch(url(q));
   return d.hits || [];
 }
-async function searchLegacy(q) {
+async function searchLegacy(q, cat) {
   const now = Date.now(); while (legacyHits.length && now - legacyHits[0] > 6e4) legacyHits.shift();
   if (legacyHits.length >= 8) throw new Error('limit');
   legacyHits.push(now);
-  const d = await offFetch(`https://de.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=25&fields=${OFF_FIELDS}`);
+  const d = await offFetch(`https://de.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=25${cat === 'drink' ? '&tagtype_0=categories&tag_contains_0=contains&tag_0=beverages' : ''}&fields=${OFF_FIELDS}`);
   return d.products || [];
 }
 function refreshList(s) { if (ui.sheet === s) { const el = $('#fList'); if (el) el.innerHTML = fList(s.q || ''); } }
 async function searchOnline(now) {
   clearTimeout(searchT);
   const s = ui.sheet; if (!s || s.type !== 'fAdd') return;
-  const q = (s.q || '').trim(), key = q.toLowerCase();
-  if (q.length < 2) return;
+  const q = (s.q || '').trim(), cat = s.cat || 'all', key = cat + ':' + q.toLowerCase();
+  if (q.length < 2 || cat === 'dish') return;
   if (offCache.has(key)) { Object.assign(s, { res: offCache.get(key), resQ: key, busy: false, err: '' }); return refreshList(s); }
   if (!now) { searchT = setTimeout(() => searchOnline(true), 450); return; }
   const seq = ++searchSeq; s.busy = true; s.err = ''; refreshList(s);
   let list = null, err = '';
-  try { list = await searchSal(q); }
-  catch { try { list = await searchLegacy(q); } catch (e) { err = e && e.message === 'limit' ? 'Kurz warten, zu viele Suchen auf einmal.' : SEARCH_ERR; } }
+  try { list = await searchSal(q, cat); }
+  catch { try { list = await searchLegacy(q, cat); } catch (e) { err = e && e.message === 'limit' ? 'Kurz warten, zu viele Suchen auf einmal.' : SEARCH_ERR; } }
   if (seq !== searchSeq || ui.sheet !== s) return;
   s.busy = false;
   if (list) { const res = list.map(fromOff).filter(v => v.name && hasNut(v)).slice(0, 20); offCache.set(key, res); Object.assign(s, { res, resQ: key, err: '' }); }
@@ -354,11 +359,13 @@ async function searchOnline(now) {
 /* ---------- Gerichte (Richtwerte aus dishes.js) ---------- */
 const norm = t => t.toLowerCase().replace(/ä|ae/g, 'a').replace(/ö|oe/g, 'o').replace(/ü|ue/g, 'u').replace(/ß/g, 'ss');
 const dishFood = d => ({ name: d[0], serv: d[1], k: d[2], p: d[3], c: d[4], f: d[5], unit: d[7] || 'g', src: 'dish', dish: d[0] });
-function findDishes(qq, local) {
+function findDishes(qq, local, cat = 'all') {
   if (typeof DISHES === 'undefined') return [];
   const words = norm(qq).split(/\s+/).filter(Boolean), have = new Set(local.map(f => f.dish).filter(Boolean));
-  return DISHES.filter(d => { const t = norm(d[0] + ' ' + (d[6] || '')); return words.every(w => t.includes(w)) && !have.has(d[0]); })
-    .sort((a, b) => (norm(b[0]).startsWith(words[0]) ? 1 : 0) - (norm(a[0]).startsWith(words[0]) ? 1 : 0)).slice(0, 8).map(dishFood);
+  const okCat = d => cat === 'drink' ? d[7] === 'ml' : cat === 'dish' ? d[7] !== 'ml' : true;
+  return DISHES.filter(d => { const t = norm(d[0] + ' ' + (d[6] || '')); return okCat(d) && words.every(w => t.includes(w)) && !have.has(d[0]); })
+    .sort((a, b) => words.length ? (norm(b[0]).startsWith(words[0]) ? 1 : 0) - (norm(a[0]).startsWith(words[0]) ? 1 : 0) : 0)
+    .slice(0, words.length ? (cat === 'all' ? 8 : 20) : 200).map(dishFood);
 }
 
 /* ---------- Aktionen ---------- */
@@ -406,6 +413,7 @@ Object.assign(ACT, {
   fPick: d => { const f = S.foods.find(x => x.id === d.id); if (f) openPortion(f, ui.sheet.m); },
   fPickDish: d => { const v = ui.sheet.dishes && ui.sheet.dishes[+d.i]; if (v) openPortion(v, ui.sheet.m); },
   fPickOff: d => { const v = ui.sheet.res && ui.sheet.res[+d.i]; if (v) openPortion(v, ui.sheet.m); },
+  fCat: (d, el) => { const s = ui.sheet; s.cat = d.v; s.res = null; s.resQ = ''; s.err = ''; el.parentNode.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === el)); refreshList(s); searchOnline(true); },
   fQuick: (d, el) => {
     const s = ui.sheet, food = d.act === 'fPickOff' ? s.res && s.res[+d.i] : d.act === 'fPickDish' ? s.dishes && s.dishes[+d.i] : S.foods.find(x => x.id === d.id); if (!food) return;
     const g = food.serv || 100, v = addEntry(food, g, s.m, food.serv ? 1 : 0); save();
