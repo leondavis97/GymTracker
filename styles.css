@@ -256,3 +256,8 @@ label.field { display: block; font-size: 13px; color: var(--muted); font-weight:
 .spin { width: 14px; height: 14px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .7s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .fentry > .muted { font-size: 18px; margin-left: -2px; }
+
+.amt { gap: 8px; }
+.amt input { width: 92px; flex: none; text-align: center; font-size: 20px; font-weight: 700; }
+.amt .amtunit { font-weight: 600; color: var(--muted); }
+.chips.seg .chip { flex: 1; text-align: center; }
