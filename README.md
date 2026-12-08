@@ -20,6 +20,7 @@ Kein Framework, kein Build-Schritt, keine Kosten.
 - Gamification: XP, Level mit Titeln, Wochen-Streak (Wochenziel einstellbar), persönliche Rekorde, 15 Erfolge
 - Ernährung: Tageslog mit Kcal und Makros (Eiweiß, Kohlenhydrate, Fett) je Mahlzeit, 7-Tage-Verlauf
   - Barcode-Scan mit der Kamera (`lib/zxing.min.js`, ZXing, MIT) und Produktdaten aus [Open Food Facts](https://world.openfoodfacts.org) (kostenlos, ODbL)
+  - Fertige Gerichte (Currywurst, Döner, Pizza …) mit Richtwerten aus `dishes.js`
   - Nicht gefunden? Einmal selbst eintragen, beim nächsten Scan kennt die App das Produkt
   - Kcal-Rechner (Mifflin-St Jeor) mit Ziel Diät / Halten / Aufbau, Tagesziel frei anpassbar
 - Backup als JSON exportieren/importieren (inkl. Ernährung)

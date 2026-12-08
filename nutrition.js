@@ -103,10 +103,11 @@ function fList(q) {
   const qq = q.trim().toLowerCase(), all = [...(S.foods || [])];
   const hits = qq ? all.filter(f => (f.name + ' ' + (f.brand || '') + ' ' + (f.code || '')).toLowerCase().includes(qq)) : all;
   hits.sort((a, b) => (b.last || 0) - (a.last || 0));
-  const s = ui.sheet, online = qq.length >= 2;
+  const s = ui.sheet, online = qq.length >= 2, dishes = online ? (s.dishes = findDishes(qq, hits)) : [];
   const res = online && s.res && s.resQ ? s.res : null;
   return `${hits.length ? `<div class="section-title" style="margin-top:4px">${qq ? 'Deine Lebensmittel' : 'Zuletzt verwendet'}</div>${foodRows(hits.slice(0, qq ? 5 : 30), 'fPick')}`
     : qq ? '' : '<div class="muted small" style="margin:6px 4px 12px">Tippe zum Suchen, z. B. „Skyr“ oder „Haferflocken“. Oder scanne einen Barcode.</div>'}
+  ${dishes.length ? `<div class="section-title">Gerichte · Richtwerte</div>${foodRows(dishes, 'fPickDish')}` : ''}
   ${online ? `<div class="section-title row between"><span>Open Food Facts</span>${s.busy ? '<span class="spin" aria-label="Lädt"></span>' : ''}</div>
     ${res && res.length ? foodRows(res, 'fPickOff') : s.err ? `<div class="muted small" style="margin:4px 4px 10px">${esc(s.err)}</div>`
       : res && !s.busy ? `<div class="muted small" style="margin:4px 4px 10px">Nichts gefunden. Leg es unten selbst an.</div>` : s.busy ? '' : ''}` : ''}`;
@@ -141,7 +142,7 @@ function foodSheetHTML(s) {
     <button class="big primary" id="fAddDone" data-a="fAddClose" ${s.added ? '' : 'hidden'}>Fertig</button>`;
   if (s.type === 'fPortion') { const f = s.food, u = unitOf(f);
     return `<h2>${esc(f.name)}</h2>${f.brand ? `<div class="muted small">${esc(f.brand)}</div>` : ''}
-    <div class="muted small" style="margin-top:4px">${fmt(kcalFrom(f) || 0, 0)} kcal pro 100 ${u}${f.src === 'off' ? ' · Open Food Facts' : ''}</div>
+    <div class="muted small" style="margin-top:4px">${fmt(kcalFrom(f) || 0, 0)} kcal pro 100 ${u}${f.src === 'off' ? ' · Open Food Facts' : f.src === 'dish' ? ' · Richtwert, je nach Rezept ±20 %' : ''}</div>
     <label class="field" for="fG">Menge</label>${amountRow(s)}
     <div id="fPrev">${portionPreview(s)}</div>
     <label class="field">Mahlzeit</label>
@@ -295,6 +296,16 @@ async function searchOnline(now) {
   refreshList(s);
 }
 
+/* ---------- Gerichte (Richtwerte aus dishes.js) ---------- */
+const norm = t => t.toLowerCase().replace(/ä|ae/g, 'a').replace(/ö|oe/g, 'o').replace(/ü|ue/g, 'u').replace(/ß/g, 'ss');
+const dishFood = d => ({ name: d[0], serv: d[1], k: d[2], p: d[3], c: d[4], f: d[5], unit: d[7] || 'g', src: 'dish', dish: d[0] });
+function findDishes(qq, local) {
+  if (typeof DISHES === 'undefined') return [];
+  const words = norm(qq).split(/\s+/).filter(Boolean), have = new Set(local.map(f => f.dish).filter(Boolean));
+  return DISHES.filter(d => { const t = norm(d[0] + ' ' + (d[6] || '')); return words.every(w => t.includes(w)) && !have.has(d[0]); })
+    .sort((a, b) => (norm(b[0]).startsWith(words[0]) ? 1 : 0) - (norm(a[0]).startsWith(words[0]) ? 1 : 0)).slice(0, 8).map(dishFood);
+}
+
 /* ---------- Aktionen ---------- */
 function addEntry(food, g, m, por) {
   const f = food.id ? S.foods.find(x => x.id === food.id) || keepFood(food) : keepFood(food);
@@ -314,8 +325,8 @@ function openFoodForm(o) { ui.sheet = { type: 'fFood', ...o, v: { ...(o.v || {})
 // Speichert ein Lebensmittel in der eigenen Liste (oder aktualisiert ein vorhandenes mit gleichem Barcode)
 function keepFood(v) {
   S.foods = S.foods || [];
-  let f = v.id ? S.foods.find(x => x.id === v.id) : v.code ? S.foods.find(x => x.code === v.code) : null;
-  const data = { name: v.name, brand: v.brand || '', code: v.code || '', serv: v.serv || 0, servLabel: v.serv ? v.servLabel || '' : '', unit: v.unit || 'g', src: v.src || 'own' };
+  let f = v.id ? S.foods.find(x => x.id === v.id) : v.code ? S.foods.find(x => x.code === v.code) : v.dish ? S.foods.find(x => x.dish === v.dish) : null;
+  const data = { name: v.name, brand: v.brand || '', code: v.code || '', serv: v.serv || 0, servLabel: v.serv ? v.servLabel || '' : '', unit: v.unit || 'g', src: v.src || 'own', ...(v.dish ? { dish: v.dish } : {}) };
   NUT.forEach(([k]) => { data[k] = v[k] != null ? v[k] : null; });
   if (f) Object.assign(f, data); else { f = { id: uid(), ...data }; S.foods.push(f); }
   return f;
@@ -338,9 +349,10 @@ Object.assign(ACT, {
   fScan: () => { const m = ui.sheet && ui.sheet.m != null ? ui.sheet.m : defMeal(); ui.sheet = { type: 'fScan', m }; render(); },
   fCodeGo: () => lookupCode($('#fCode').value),
   fPick: d => { const f = S.foods.find(x => x.id === d.id); if (f) openPortion(f, ui.sheet.m); },
+  fPickDish: d => { const v = ui.sheet.dishes && ui.sheet.dishes[+d.i]; if (v) openPortion(v, ui.sheet.m); },
   fPickOff: d => { const v = ui.sheet.res && ui.sheet.res[+d.i]; if (v) openPortion(v, ui.sheet.m); },
   fQuick: (d, el) => {
-    const s = ui.sheet, food = d.act === 'fPickOff' ? s.res && s.res[+d.i] : S.foods.find(x => x.id === d.id); if (!food) return;
+    const s = ui.sheet, food = d.act === 'fPickOff' ? s.res && s.res[+d.i] : d.act === 'fPickDish' ? s.dishes && s.dishes[+d.i] : S.foods.find(x => x.id === d.id); if (!food) return;
     const g = food.serv || 100, v = addEntry(food, g, s.m, food.serv ? 1 : 0); save();
     s.added = (s.added || 0) + 1; el.classList.add('done'); el.innerHTML = '<b>✓</b>';
     toast(`${food.name}: ${fmt(g, 0)} ${unitOf(food)} · ${fmt(kcalFrom(per(v, g)) || 0, 0)} kcal zu ${MEALS[s.m]}`);

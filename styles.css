@@ -261,3 +261,4 @@ label.field { display: block; font-size: 13px; color: var(--muted); font-weight:
 .amt input { width: 92px; flex: none; text-align: center; font-size: 20px; font-weight: 700; }
 .amt .amtunit { font-weight: 600; color: var(--muted); }
 .chips.seg .chip { flex: 1; text-align: center; }
+[hidden] { display: none !important; }
