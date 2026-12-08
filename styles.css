@@ -262,3 +262,6 @@ label.field { display: block; font-size: 13px; color: var(--muted); font-weight:
 .amt .amtunit { font-weight: 600; color: var(--muted); }
 .chips.seg .chip { flex: 1; text-align: center; }
 [hidden] { display: none !important; }
+.tag { display: inline-block; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: var(--chip); color: var(--muted); vertical-align: 2px; text-transform: uppercase; letter-spacing: .03em; }
+.chips.cats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.chips.cats .chip { white-space: nowrap; flex: none; }
