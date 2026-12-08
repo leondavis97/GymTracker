@@ -1,4 +1,6 @@
-/* Richtwerte für fertige Gerichte und Getränke, pro 100 g (bzw. 100 ml).
+/* SCHÄTZWERTE für fertige Gerichte, Fastfood und Mischgetränke, pro 100 g (bzw. 100 ml).
+   Typische Durchschnittswerte, keine Messwerte einer einzelnen Quelle: je nach Rezept und Portion ±20 %.
+   Belegte Grundnahrungsmittel stehen in foods.js (USDA).
    Format: [Name, Portion in g/ml, kcal, Eiweiß, Kohlenhydrate, Fett, Suchbegriffe, Einheit]
    Ungefähre Durchschnittswerte, je nach Rezept und Portion ±20 %. */
 // Fastfood-Ketten: Angaben pro Stück/Portion, werden unten auf 100 g umgerechnet
@@ -86,10 +88,6 @@ const DISHES = [
   ['Porridge mit Milch', 300, 100, 4, 15, 3, 'haferbrei haferflocken frühstück'],
   ['Pfannkuchen', 150, 220, 7, 28, 9, 'eierkuchen pfannekuchen crepe'],
   ['Club Sandwich', 300, 240, 12, 20, 12, 'sandwich'],
-  // Beilagen
-  ['Reis gekocht', 200, 130, 2.7, 28, 0.3, 'beilage'],
-  ['Nudeln gekocht', 200, 150, 5.5, 30, 0.9, 'pasta beilage'],
-  ['Kartoffeln gekocht', 250, 75, 2, 16, 0.1, 'salzkartoffeln beilage'],
   // Süßes
   ['Apfelstrudel', 150, 230, 3, 32, 10, 'kuchen'],
   ['Käsekuchen', 120, 260, 7, 25, 15, 'kuchen'],
@@ -147,7 +145,6 @@ const DISHES = [
   per1('Subway Veggie Delite 15 cm', 170, 210, 8, 38, 2.5, 'subway sandwich sub vegetarisch'),
   // Getränke (pro 100 ml)
   ['Proteinshake mit Milch', 330, 70, 10, 5, 1.5, 'whey eiweißshake', 'ml'],
-  ['Bier', 500, 43, 0.5, 3.5, 0, 'pils', 'ml'],
   ['Cola', 330, 42, 0, 10.6, 0, 'softdrink', 'ml'],
   ['Apfelschorle', 400, 24, 0, 5.8, 0, 'schorle saft', 'ml'],
   ['Cappuccino', 200, 40, 2.2, 3.3, 2, 'kaffee', 'ml'],
@@ -166,8 +163,6 @@ const DISHES = [
   ['Kefir', 250, 55, 3.3, 4, 2.5, 'milch', 'ml'],
   ['Ayran', 250, 35, 1.6, 2, 2.2, 'joghurtgetränk türkisch', 'ml'],
   // Säfte & Softdrinks
-  ['Orangensaft', 200, 43, 0.7, 9, 0.2, 'o-saft saft', 'ml'],
-  ['Apfelsaft', 200, 46, 0.1, 11, 0.1, 'saft', 'ml'],
   ['Multivitaminsaft', 200, 50, 0.4, 11, 0.1, 'saft multi', 'ml'],
   ['Smoothie', 250, 55, 0.6, 12, 0.2, 'saft obst', 'ml'],
   ['Cola Zero / Light', 330, 0.3, 0, 0, 0, 'cola zuckerfrei diät softdrink', 'ml'],
@@ -190,9 +185,6 @@ const DISHES = [
   ['Weizenbier', 500, 46, 0.5, 4, 0, 'bier weißbier hefeweizen', 'ml'],
   ['Alkoholfreies Bier', 500, 25, 0.3, 5, 0, 'bier 0,0', 'ml'],
   ['Radler', 500, 40, 0.3, 7, 0, 'bier alster', 'ml'],
-  ['Weißwein', 200, 82, 0.1, 2.6, 0, 'wein', 'ml'],
-  ['Rotwein', 200, 85, 0.1, 2.6, 0, 'wein', 'ml'],
   ['Sekt', 100, 80, 0.1, 4, 0, 'prosecco schaumwein', 'ml'],
   ['Aperol Spritz', 200, 60, 0, 6, 0, 'cocktail', 'ml'],
-  ['Wodka', 40, 231, 0, 0, 0, 'vodka schnaps russisch', 'ml']
 ];

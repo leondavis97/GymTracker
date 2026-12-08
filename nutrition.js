@@ -139,21 +139,21 @@ function viewFood() {
 function foodRows(list, act) {
   return list.map((f, i) => { const k = kcalFrom(f);
     const g = f.serv || 100;
-    return `<div class="frow"><button class="fmain" data-a="${act}" data-id="${f.id || ''}" data-i="${i}"><b>${esc(f.name)}</b>${f.brand ? ` <small>${esc(f.brand)}</small>` : ''}<br><small>${k != null ? fmt(k, 0) + ' kcal' : '? kcal'} / 100 ${unitOf(f)} · ${macroLine(f)}</small></button>
+    return `<div class="frow"><button class="fmain" data-a="${act}" data-id="${f.id || ''}" data-i="${i}"><b>${esc(f.name)}</b>${f.brand ? ` <small>${esc(f.brand)}</small>` : ''}${f.src === 'dish' ? ' <span class="tag">Schätzwert</span>' : ''}<br><small>${k != null ? fmt(k, 0) + ' kcal' : '? kcal'} / 100 ${unitOf(f)} · ${macroLine(f)}</small></button>
       <button class="fquick" data-a="fQuick" data-act="${act}" data-id="${f.id || ''}" data-i="${i}" aria-label="${fmt(g, 0)} ${unitOf(f)} direkt hinzufügen"><b>+</b><small>${fmt(g, 0)} ${unitOf(f)}</small></button></div>`; }).join('');
 }
-const CATS = [['all', 'Alle'], ['drink', '🥤 Getränke'], ['dish', '🍽 Gerichte']];
-const inCat = (f, cat) => cat === 'drink' ? unitOf(f) === 'ml' : cat === 'dish' ? f.src === 'dish' || !!f.dish : true;
+const CATS = [['all', 'Alle'], ['food', '🥦 Lebensmittel'], ['drink', '🥤 Getränke'], ['dish', '🍽 Gerichte']];
+const inCat = (f, cat) => cat === 'drink' ? unitOf(f) === 'ml' : cat === 'dish' ? f.src === 'dish' : cat === 'food' ? f.src === 'usda' && unitOf(f) !== 'ml' : true;
 function fList(q) {
   const s = ui.sheet, cat = s.cat || 'all', qq = q.trim().toLowerCase(), all = (S.foods || []).filter(f => inCat(f, cat));
   const hits = qq ? all.filter(f => (f.name + ' ' + (f.brand || '') + ' ' + (f.code || '')).toLowerCase().includes(qq)) : all;
   hits.sort((a, b) => (b.last || 0) - (a.last || 0));
-  const online = qq.length >= 2 && cat !== 'dish', browse = !qq && cat !== 'all';
+  const online = qq.length >= 2 && cat !== 'dish' && cat !== 'food', browse = !qq && cat !== 'all';
   const dishes = s.dishes = qq.length >= 2 || browse ? findDishes(qq, hits, cat) : [];
   const res = online && s.res && s.resQ ? s.res : null;
   return `${hits.length ? `<div class="section-title" style="margin-top:4px">${qq ? 'Deine Lebensmittel' : 'Zuletzt verwendet'}</div>${foodRows(hits.slice(0, qq ? 5 : 30), 'fPick')}`
     : qq || browse ? '' : '<div class="muted small" style="margin:6px 4px 12px">Tippe zum Suchen, z. B. „Skyr“ oder „Haferflocken“. Oder scanne einen Barcode.</div>'}
-  ${dishes.length ? `<div class="section-title">${cat === 'drink' ? 'Getränke' : 'Gerichte'} · Richtwerte</div>${foodRows(dishes, 'fPickDish')}` : ''}
+  ${dishes.length ? `<div class="section-title">${{ all: 'Eingebaute Liste', food: 'Lebensmittel · USDA', drink: 'Getränke', dish: 'Gerichte · Schätzwerte' }[cat]}</div>${foodRows(dishes, 'fPickDish')}` : ''}
   ${online ? `<div class="section-title row between"><span>Open Food Facts</span>${s.busy ? '<span class="spin" aria-label="Lädt"></span>' : ''}</div>
     ${res && res.length ? foodRows(res, 'fPickOff') : s.err ? `<div class="muted small" style="margin:4px 4px 10px">${esc(s.err)}</div>`
       : res && !s.busy ? `<div class="muted small" style="margin:4px 4px 10px">Nichts gefunden. Leg es unten selbst an.</div>` : s.busy ? '' : ''}` : ''}`;
@@ -189,7 +189,7 @@ function foodSheetHTML(s) {
     <button class="big primary" id="fAddDone" data-a="fAddClose" ${s.added ? '' : 'hidden'}>Fertig</button>`;
   if (s.type === 'fPortion') { const f = s.food, u = unitOf(f);
     return `<h2>${esc(f.name)}</h2>${f.brand ? `<div class="muted small">${esc(f.brand)}</div>` : ''}
-    <div class="muted small" style="margin-top:4px">${fmt(kcalFrom(f) || 0, 0)} kcal pro 100 ${u}${f.src === 'off' ? ' · Open Food Facts' : f.src === 'dish' ? ' · Richtwert, je nach Rezept ±20 %' : ''}</div>
+    <div class="muted small" style="margin-top:4px">${fmt(kcalFrom(f) || 0, 0)} kcal pro 100 ${u}${f.src === 'off' ? ' · Open Food Facts' : f.src === 'usda' ? ' · USDA-Nährwertdatenbank' : f.src === 'dish' ? ' · Schätzwert, je nach Rezept ±20 %' : ''}</div>
     <label class="field" for="fG">Menge</label>${amountRow(s)}
     <div id="fPrev">${portionPreview(s)}</div>
     <label class="field">Mahlzeit</label>
@@ -358,14 +358,14 @@ async function searchOnline(now) {
 
 /* ---------- Gerichte (Richtwerte aus dishes.js) ---------- */
 const norm = t => t.toLowerCase().replace(/ä|ae/g, 'a').replace(/ö|oe/g, 'o').replace(/ü|ue/g, 'u').replace(/ß/g, 'ss');
-const dishFood = d => ({ name: d[0], serv: d[1], k: d[2], p: d[3], c: d[4], f: d[5], unit: d[7] || 'g', src: 'dish', dish: d[0] });
+const dishFood = d => ({ name: d[0], serv: d[1], k: d[2], p: d[3], c: d[4], f: d[5], ...(d[9] ? { fi: d[9].fi, su: d[9].su, sa: d[9].sa, ndb: d[9].ndb } : {}), unit: d[7] || 'g', src: d[8] === 'usda' ? 'usda' : 'dish', dish: d[0] });
+const builtin = () => [...(typeof BASICS !== 'undefined' ? BASICS : []), ...(typeof DISHES !== 'undefined' ? DISHES : [])];
 function findDishes(qq, local, cat = 'all') {
-  if (typeof DISHES === 'undefined') return [];
   const words = norm(qq).split(/\s+/).filter(Boolean), have = new Set(local.map(f => f.dish).filter(Boolean));
-  const okCat = d => cat === 'drink' ? d[7] === 'ml' : cat === 'dish' ? d[7] !== 'ml' : true;
-  return DISHES.filter(d => { const t = norm(d[0] + ' ' + (d[6] || '')); return okCat(d) && words.every(w => t.includes(w)) && !have.has(d[0]); })
+  const okCat = d => cat === 'drink' ? d[7] === 'ml' : cat === 'dish' ? d[7] !== 'ml' && d[8] !== 'usda' : cat === 'food' ? d[7] !== 'ml' && d[8] === 'usda' : true;
+  return builtin().filter(d => { const t = norm(d[0] + ' ' + (d[6] || '')); return okCat(d) && words.every(w => t.includes(w)) && !have.has(d[0]); })
     .sort((a, b) => words.length ? (norm(b[0]).startsWith(words[0]) ? 1 : 0) - (norm(a[0]).startsWith(words[0]) ? 1 : 0) : 0)
-    .slice(0, words.length ? (cat === 'all' ? 8 : 20) : 200).map(dishFood);
+    .slice(0, words.length ? (cat === 'all' ? 10 : 25) : 300).map(dishFood);
 }
 
 /* ---------- Aktionen ---------- */
@@ -499,7 +499,15 @@ Object.assign(ACT, {
     S.nutri = { ...ui.sheet.n, target: t }; ui.sheet = null; save(); render(); toast('Tagesziel gespeichert');
   }
 });
-VIEWS.food = viewFood;
+// Gespeicherte Einträge aus der eingebauten Liste mit den aktuellen Werten abgleichen (z. B. Schätzwert → USDA)
+let synced = false;
+function syncBuiltin() {
+  synced = true; const by = new Map(builtin().map(d => [d[0], d])); let ch = false;
+  (S.foods || []).forEach(f => { const d = f.dish && f.src !== 'own' && by.get(f.dish); if (!d) return; const n = dishFood(d);
+    if (n.src !== f.src || NUT.some(([k]) => (n[k] ?? null) !== (f[k] ?? null))) { NUT.forEach(([k]) => { f[k] = n[k] ?? null; }); f.src = n.src; ch = true; } });
+  if (ch) save();
+}
+VIEWS.food = () => { if (!synced) syncBuiltin(); return viewFood(); };
 const autoK = s => { const k = actKcal(s.type2, s.min, s.steps); return k ? String(k) : ''; };
 function readAct() { const s = ui.sheet, a = $('#faAmt'), k = $('#faK'), n = $('#faName');
   if (a) { if (s.type2 === 'steps') s.steps = a.value; else s.min = a.value; } if (k) s.kcal = k.value; if (n) s.name = n.value.trim(); }
