@@ -1,6 +1,8 @@
 /* Richtwerte für fertige Gerichte und Getränke, pro 100 g (bzw. 100 ml).
    Format: [Name, Portion in g/ml, kcal, Eiweiß, Kohlenhydrate, Fett, Suchbegriffe, Einheit]
    Ungefähre Durchschnittswerte, je nach Rezept und Portion ±20 %. */
+// Fastfood-Ketten: Angaben pro Stück/Portion, werden unten auf 100 g umgerechnet
+const per1 = (name, g, k, p, c, f, alias) => [name, g, +(k / g * 100).toFixed(1), +(p / g * 100).toFixed(1), +(c / g * 100).toFixed(1), +(f / g * 100).toFixed(1), alias];
 const DISHES = [
   // Imbiss
   ['Currywurst mit Pommes', 450, 230, 6, 22, 13, 'imbiss fritten'],
@@ -95,11 +97,60 @@ const DISHES = [
   ['Berliner', 80, 350, 6, 48, 15, 'krapfen pfannkuchen bäcker'],
   ['Waffel', 80, 300, 7, 38, 13, ''],
   ['Eis (1 Kugel)', 60, 210, 4, 24, 11, 'eiscreme'],
+  // Russische Küche
+  ['Pelmeni', 300, 230, 11, 25, 10, 'russisch teigtaschen'],
+  ['Pelmeni mit Smetana', 330, 240, 10, 22, 12, 'russisch teigtaschen schmand'],
+  ['Wareniki mit Kartoffeln', 250, 180, 5, 30, 4, 'russisch ukrainisch teigtaschen vareniki'],
+  ['Wareniki mit Quark', 250, 200, 10, 28, 5, 'russisch ukrainisch teigtaschen vareniki tworog'],
+  ['Borschtsch', 400, 55, 3, 6, 2.5, 'russisch ukrainisch rote bete suppe borscht'],
+  ['Soljanka', 400, 70, 5, 3, 4.5, 'russisch suppe'],
+  ['Schtschi (Kohlsuppe)', 400, 40, 2, 4, 2, 'russisch suppe kohl'],
+  ['Okroschka', 400, 60, 3, 5, 3, 'russisch kalte suppe kwas'],
+  ['Plov', 350, 190, 7, 22, 8, 'russisch usbekisch reis pilaw plow'],
+  ['Schaschlik', 200, 230, 20, 1, 16, 'russisch grill spieß schwein'],
+  ['Olivier-Salat', 200, 190, 5, 9, 15, 'russisch salat stolichny'],
+  ['Hering im Pelzmantel', 200, 190, 6, 7, 15, 'russisch salat schuba'],
+  ['Vinegret', 200, 90, 1.5, 9, 5, 'russisch salat rote bete'],
+  ['Golubzy (Kohlrouladen)', 300, 120, 6, 8, 7, 'russisch kohlrouladen'],
+  ['Kotleti', 100, 240, 14, 10, 16, 'russisch frikadelle bulette'],
+  ['Blini', 150, 230, 6, 30, 9, 'russisch pfannkuchen'],
+  ['Syrniki', 150, 220, 13, 22, 9, 'russisch quarkpfannkuchen'],
+  ['Piroschki', 80, 270, 8, 33, 12, 'russisch pirogge teigtasche'],
+  ['Tschebureki', 150, 280, 10, 26, 15, 'russisch teigtasche frittiert'],
+  ['Buchweizen gekocht', 200, 105, 3.5, 20, 1.5, 'russisch grechka kascha beilage'],
+  // Fastfood-Ketten (ungefähre Werte je Stück)
+  per1("McDonald's Big Mac", 219, 503, 26, 41, 25, 'mcdonalds burger'),
+  per1("McDonald's Cheeseburger", 118, 301, 15, 31, 12, 'mcdonalds burger'),
+  per1("McDonald's Hamburger", 104, 252, 13, 30, 8.6, 'mcdonalds burger'),
+  per1("McDonald's Double Cheeseburger", 165, 445, 26, 33, 23, 'mcdonalds burger'),
+  per1("McDonald's Royal Cheese", 200, 520, 31, 35, 28, 'mcdonalds burger royal ts'),
+  per1("McDonald's McChicken", 180, 410, 17, 41, 19, 'mcdonalds burger chicken'),
+  per1("McDonald's Chicken McNuggets 6 Stück", 100, 250, 14, 16, 14, 'mcdonalds nuggets'),
+  per1("McDonald's Chicken McNuggets 9 Stück", 150, 375, 21, 24, 21, 'mcdonalds nuggets'),
+  per1("McDonald's Pommes mittel", 114, 337, 3.9, 41, 17, 'mcdonalds fritten'),
+  per1("McDonald's Pommes groß", 150, 444, 5, 54, 22, 'mcdonalds fritten'),
+  per1("McDonald's McFlurry", 200, 370, 8, 56, 12, 'mcdonalds eis oreo'),
+  per1("McDonald's Apfeltasche", 80, 230, 2.5, 29, 11, 'mcdonalds dessert'),
+  per1('Burger King Whopper', 270, 630, 28, 49, 35, 'bk burger'),
+  per1('Burger King Whopper Jr.', 150, 330, 15, 30, 17, 'bk burger junior'),
+  per1('Burger King Cheeseburger', 120, 300, 15, 29, 13, 'bk burger'),
+  per1('Burger King Long Chicken', 220, 600, 22, 52, 33, 'bk burger chicken'),
+  per1('Burger King King Pommes mittel', 116, 330, 4, 41, 16, 'bk fritten'),
+  per1('Burger King Chicken Nuggets 6 Stück', 100, 280, 15, 17, 17, 'bk nuggets'),
+  per1('KFC Original Recipe (1 Stück)', 110, 250, 22, 8, 15, 'kfc hähnchen chicken'),
+  per1('KFC Hot Wings (5 Stück)', 130, 360, 28, 12, 22, 'kfc chicken wings'),
+  per1('KFC Zinger Burger', 200, 450, 25, 45, 19, 'kfc burger chicken'),
+  per1('KFC Popcorn Chicken klein', 90, 260, 15, 15, 15, 'kfc chicken'),
+  per1('Subway Chicken Teriyaki 15 cm', 260, 330, 25, 45, 5, 'subway sandwich sub'),
+  per1('Subway Italian B.M.T. 15 cm', 230, 400, 19, 43, 17, 'subway sandwich sub salami'),
+  per1('Subway Tuna 15 cm', 240, 470, 20, 41, 25, 'subway sandwich sub thunfisch'),
+  per1('Subway Veggie Delite 15 cm', 170, 210, 8, 38, 2.5, 'subway sandwich sub vegetarisch'),
   // Getränke (pro 100 ml)
   ['Proteinshake mit Milch', 330, 70, 10, 5, 1.5, 'whey eiweißshake', 'ml'],
   ['Bier', 500, 43, 0.5, 3.5, 0, 'pils', 'ml'],
   ['Cola', 330, 42, 0, 10.6, 0, 'softdrink', 'ml'],
   ['Apfelschorle', 400, 24, 0, 5.8, 0, 'schorle saft', 'ml'],
   ['Cappuccino', 200, 40, 2.2, 3.3, 2, 'kaffee', 'ml'],
-  ['Latte Macchiato', 300, 50, 3, 4.5, 2, 'kaffee', 'ml']
+  ['Latte Macchiato', 300, 50, 3, 4.5, 2, 'kaffee', 'ml'],
+  ['Kwas', 500, 27, 0.2, 6, 0, 'russisch kvass', 'ml']
 ];

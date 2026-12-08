@@ -6,6 +6,7 @@ const NUT = [['k', 'Kalorien', 'kcal'], ['p', 'Eiweiß', 'g'], ['c', 'Kohlenhydr
 const MACROS = [['p', 'Eiweiß'], ['c', 'Kohlenhydrate'], ['f', 'Fett']];
 const ACTS = [[1.2, 'Kaum aktiv', 'Büro, wenig Bewegung'], [1.375, 'Leicht aktiv', '1–2× Training pro Woche'], [1.55, 'Mäßig aktiv', '3–4× Training pro Woche'],
   [1.725, 'Sehr aktiv', '5–6× Training pro Woche'], [1.9, 'Extrem aktiv', 'Körperliche Arbeit + Training']];
+const ACTS_DAILY = [[1.2, 'Sitzend', 'Büro, Auto, wenig Gehen'], [1.375, 'Leicht aktiv', 'Viel auf den Beinen'], [1.55, 'Aktiv', 'Körperliche Arbeit'], [1.725, 'Sehr aktiv', 'Schwere körperliche Arbeit']];
 const GOALS = [['cut', 'Diät', -0.15, 2.0], ['keep', 'Halten', 0, 1.8], ['bulk', 'Aufbau', 0.1, 1.8]];
 const PCTS = { cut: [-0.1, -0.15, -0.2, -0.25], bulk: [0.05, 0.1, 0.15, 0.2] };
 const goalPct = n => { const g = GOALS.find(x => x[0] === n.goal) || GOALS[1]; return g[0] === 'keep' ? 0 : n.pct != null && PCTS[g[0]].includes(+n.pct) ? +n.pct : g[2]; };
@@ -42,6 +43,44 @@ function calcNeed(n) {
   return { bmr: Math.round(bmr), tdee: Math.round(tdee), k, p, c, f };
 }
 
+/* ---------- Bewegung: verbrannte kcal schätzen ---------- */
+// Netto-kcal = (MET − 1) × kg × Stunden, damit der Grundumsatz nicht doppelt zählt
+const ACT_TYPES = [['run', 'Laufen', 9, '🏃'], ['bike', 'Radfahren', 7, '🚴'], ['walk', 'Gehen / Spazieren', 3.5, '🚶'], ['swim', 'Schwimmen', 7, '🏊'],
+  ['ball', 'Fußball / Ballsport', 7, '⚽'], ['hike', 'Wandern', 6, '🥾'], ['steps', 'Schritte', 0, '👣'], ['other', 'Sonstiges', 5, '✨']];
+const CARDIO_MET = [[/laufband|laufen|jogg/i, 8], [/rad|bike|spinning|ergometer/i, 7], [/cross/i, 6], [/ruder/i, 7], [/stepper|treppe/i, 8]];
+const STRENGTH_MET = 4;
+const bodyKg = () => num(lastBodyKg()) || num(S.nutri && S.nutri.weight) || 75;
+const sportOn = () => !!(S.nutri && S.nutri.sport);
+const actType = t => ACT_TYPES.find(a => a[0] === t) || ACT_TYPES[ACT_TYPES.length - 1];
+function actKcal(type, min, steps) {
+  const kg = bodyKg();
+  if (type === 'steps') return Math.round(num(steps) * 0.0005 * kg / 10) * 10;
+  return Math.round((actType(type)[2] - 1) * kg * num(min) / 60 / 10) * 10;
+}
+function workoutKcal(w) {
+  if (!w.end) return 0;
+  const kg = bodyKg(), hours = Math.min(w.end - w.start, 3 * 3600e3) / 36e5; let cardioH = 0, k = 0;
+  (w.items || []).forEach(it => {
+    if (!isCardio(it.exId)) return;
+    const h = it.sets.reduce((a, x) => a + num(x.r), 0) / 60, met = (CARDIO_MET.find(([rx]) => rx.test(exById(it.exId).name)) || [0, 6])[1];
+    cardioH += h; k += (met - 1) * kg * h;
+  });
+  k += Math.max(0, hours - cardioH) * (STRENGTH_MET - 1) * kg;
+  return Math.round(k / 10) * 10;
+}
+function dayBurn(key) {
+  const ws = S.workouts.filter(w => dayKey(w.start) === key).map(w => ({ icon: '🏋️', label: w.plan || 'Training', sub: fmtDur(w.end - w.start), kcal: workoutKcal(w) }));
+  const as = (S.acts || []).filter(a => a.day === key).map(a => { const t = actType(a.type);
+    return { icon: t[3], label: a.type === 'other' && a.name ? a.name : t[1], sub: a.type === 'steps' ? `${fmt(a.steps, 0)} Schritte` : `${fmt(a.min, 0)} min`, kcal: a.kcal, id: a.id }; });
+  return [...ws, ...as];
+}
+// Tagesziel inkl. Bewegung (Zusatz-kcal gehen in die Kohlenhydrate)
+function targetFor(key) {
+  const tg = target(); if (!tg || !sportOn()) return tg;
+  const b = dayBurn(key).reduce((a, x) => a + x.kcal, 0);
+  return b ? { ...tg, k: tg.k + b, c: tg.c + Math.round(b / 4), burn: b } : tg;
+}
+
 /* ---------- Ansicht ---------- */
 function ring(val, max) {
   const r = 50, C = 2 * Math.PI * r, pct = max ? Math.min(1, val / max) : 0, over = max && val > max;
@@ -59,7 +98,7 @@ const macroLine = x => `E ${fmt(x.p || 0, 0)} · K ${fmt(x.c || 0, 0)} · F ${fm
 
 function viewFood() {
   const key = ui.fDay || (ui.fDay = dayKey(Date.now())), today = dayKey(Date.now());
-  const E = dayEntries(key), T = sumOf(E), tg = target();
+  const E = dayEntries(key), T = sumOf(E), tg = targetFor(key), burn = dayBurn(key), burnSum = burn.reduce((a, x) => a + x.kcal, 0);
   const label = key === today ? 'Heute' : key === shiftDay(today, -1) ? 'Gestern' : fmtDate(dayTs(key));
   const left = tg ? tg.k - T.k : 0;
   const micro = [['su', 'Zucker'], ['fi', 'Ballaststoffe'], ['sa', 'Salz']].filter(([k]) => T[k + 'n']).map(([k, l]) => `${l} ${fmt(T[k], 1)} g`);
@@ -73,7 +112,7 @@ function viewFood() {
     <button class="icon-btn" data-a="fDay" data-n="1" aria-label="Nächster Tag" ${key >= today ? 'disabled' : ''}>›</button></div>
   <section class="card">
     <div class="row" style="gap:16px">${ring(T.k, tg ? tg.k : 0)}
-      <div class="grow">${tg ? `<div class="muted small">${left >= 0 ? 'Noch übrig' : 'Über dem Ziel'}</div><div class="kleft ${left < 0 ? 'over' : ''}">${fmt(Math.abs(left), 0)} kcal</div>`
+      <div class="grow">${tg ? `<div class="muted small">${left >= 0 ? 'Noch übrig' : 'Über dem Ziel'}</div><div class="kleft ${left < 0 ? 'over' : ''}">${fmt(Math.abs(left), 0)} kcal</div>${tg.burn ? `<div class="muted small">inkl. ${fmt(tg.burn, 0)} kcal Bewegung</div>` : ''}`
         : `<div class="muted small">Noch kein Tagesziel.</div><button class="link" data-a="fCalc">Kalorienbedarf berechnen ›</button>`}
       </div></div>
     <div class="mbars">${MACROS.map(([k, l]) => macroBar(k, l, T[k], tg ? tg[k] : 0)).join('')}</div>
@@ -84,10 +123,14 @@ function viewFood() {
   ${MEALS.map((name, m) => { const es = E.filter(e => (e.m || 0) === m), s = sumOf(es);
     return `<section class="card meal"><div class="row between"><h3>${name}</h3><div class="row" style="gap:10px">${es.length ? `<span class="muted small">${fmt(s.k, 0)} kcal</span>` : ''}<button class="icon-btn sm" data-a="fAdd" data-m="${m}" aria-label="Zu ${name} hinzufügen">+</button></div></div>
       ${es.map(e => { const x = per(e.v, e.g); return `<button class="fentry" data-a="fEdit" data-id="${e.id}"><span class="grow"><b>${esc(e.name)}</b>${e.brand ? ` <small class="muted">${esc(e.brand)}</small>` : ''}<br><small class="muted">${e.por ? `${e.por === 0.5 ? '½' : fmt(e.por, 2) + '×'} Portion · ` : ''}${fmt(e.g, 0)} ${e.unit || 'g'} · ${macroLine(x)}</small></span><span class="kc">${fmt(x.k || 0, 0)}</span><span class="muted">›</span></button>`; }).join('')}</section>`; }).join('')}
-  ${logged.length ? `<section class="card"><div class="row between"><h2>Letzte 7 Tage</h2><span class="muted small">Ø ${fmt(logged.reduce((a, b) => a + b, 0) / logged.length, 0)} kcal${tg ? ' · Ziel ' + fmt(tg.k, 0) : ''}</span></div>
+  <section class="card"><div class="row between"><h3>Bewegung</h3><div class="row" style="gap:10px">${burnSum ? `<span class="muted small">${sportOn() ? '+' : ''}${fmt(burnSum, 0)} kcal</span>` : ''}<button class="icon-btn sm" data-a="fAct" aria-label="Aktivität eintragen">+</button></div></div>
+    ${burn.map(b => `<${b.id ? `button class="fentry" data-a="fAct" data-id="${b.id}"` : 'div class="fentry"'}><span class="grow">${b.icon} <b>${esc(b.label)}</b><br><small class="muted">${b.sub}${b.id ? '' : ' · aus deinem Training'}</small></span><span class="kc">~${fmt(b.kcal, 0)}</span>${b.id ? '<span class="muted">›</span></button>' : '<span class="muted" style="width:9px"></span></div>'}`).join('')}
+    ${!burn.length ? '<div class="muted small" style="margin-top:6px">Trainings aus dem Tracker zählen automatisch. Laufen, Rad oder Schritte trägst du mit + ein.</div>' : ''}
+    ${burn.length && tg && !sportOn() ? '<div class="muted small" style="margin-top:8px">Wird nicht zum Tagesziel addiert. <button class="link small" data-a="fCalc">Im Tagesziel einschalten</button></div>' : ''}</section>
+  ${logged.length ? `<section class="card"><div class="row between"><h2>Letzte 7 Tage</h2><span class="muted small">Ø ${fmt(logged.reduce((a, b) => a + b, 0) / logged.length, 0)} kcal${target() ? ' · Ziel ' + fmt(target().k, 0) : ''}</span></div>
     ${barChart(vals, days.map(d => ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][new Date(dayTs(d)).getDay()]), 6)}</section>` : ''}
   <section class="card"><div class="row between"><h2>Tagesziel</h2><button class="link" data-a="fCalc">${tg ? 'Ändern' : 'Berechnen'}</button></div>
-    ${tg ? `<div class="muted small" style="margin-top:4px">${fmt(tg.k, 0)} kcal · Eiweiß ${fmt(tg.p, 0)} g · Kohlenhydrate ${fmt(tg.c, 0)} g · Fett ${fmt(tg.f, 0)} g</div>`
+    ${tg ? `<div class="muted small" style="margin-top:4px">${tg.burn ? `Basis ${fmt(tg.k - tg.burn, 0)} + Bewegung ${fmt(tg.burn, 0)} = ` : ''}${fmt(tg.k, 0)} kcal · Eiweiß ${fmt(tg.p, 0)} g · Kohlenhydrate ${fmt(tg.c, 0)} g · Fett ${fmt(tg.f, 0)} g</div>`
       : '<div class="muted small" style="margin-top:4px">Aus Gewicht, Größe, Alter und Aktivität. Danach siehst du jeden Tag, wie viel noch übrig ist.</div>'}</section>
   <div class="muted small" style="text-align:center;margin:8px 0">Produktdaten: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a> (ODbL)</div>`;
 }
@@ -168,13 +211,25 @@ function foodSheetHTML(s) {
     <div id="fScanMsg" class="muted small" style="text-align:center;margin:8px 0">${esc(s.msg || 'Kamera wird gestartet…')}</div>
     <label class="field" for="fCode">Oder Nummer unter dem Barcode eintippen</label>
     <div class="row"><input id="fCode" inputmode="numeric" placeholder="z. B. 4000417025005" class="grow" enterkeyhint="search"><button class="btn primary" data-a="fCodeGo">Suchen</button></div>`;
+  if (s.type === 'fActS') { const st = s.type2 === 'steps';
+    return `<h2>${s.id ? 'Aktivität bearbeiten' : 'Aktivität eintragen'}</h2>
+    <div class="chips" style="margin-top:10px">${ACT_TYPES.map(([v, l, , ic]) => `<button class="chip ${s.type2 === v ? 'on' : ''}" data-a="fActType" data-v="${v}">${ic} ${l}</button>`).join('')}</div>
+    ${s.type2 === 'other' ? `<label class="field" for="faName">Was?</label><input id="faName" value="${esc(s.name || '')}" placeholder="z. B. Klettern">` : ''}
+    <div class="row"><div class="grow"><label class="field" for="faAmt">${st ? 'Schritte' : 'Dauer (Minuten)'}</label><input id="faAmt" data-n="act" inputmode="numeric" value="${esc(st ? s.steps || '' : s.min || '')}" placeholder="${st ? 'z. B. 8000' : 'z. B. 30'}"></div>
+      <div class="grow"><label class="field" for="faK">Verbrannt (kcal)</label><input id="faK" data-n="actk" inputmode="numeric" value="${esc(s.kcal || '')}"></div></div>
+    <div class="muted small" style="margin-top:8px">Geschätzt aus Dauer und deinem Gewicht (${fmt(bodyKg(), 1)} kg), ohne Grundumsatz. Hast du einen genaueren Wert, z. B. von der Uhr, trag ihn einfach ein.</div>
+    <button class="big primary" data-a="fSaveAct">Speichern</button>
+    ${s.id ? '<button class="link danger" style="display:block;margin:0 auto" data-a="fDelAct">Löschen</button>' : ''}`; }
   if (s.type === 'fCalc') { const n = s.n, r = calcNeed(n), tg = s.t;
     return `<h2>Kalorienbedarf</h2>
     <div class="chips" style="margin-top:10px">${[['m', 'Mann'], ['f', 'Frau']].map(([v, l]) => `<button class="chip ${n.sex === v ? 'on' : ''}" data-a="fCalcSet" data-k="sex" data-v="${v}">${l}</button>`).join('')}</div>
     <div class="row"><div class="grow"><label class="field" for="fcAge">Alter</label><input id="fcAge" data-n="calc" data-k="age" inputmode="numeric" value="${esc(n.age || '')}"></div>
       <div class="grow"><label class="field" for="fcHeight">Größe (cm)</label><input id="fcHeight" data-n="calc" data-k="height" inputmode="numeric" value="${esc(n.height || '')}"></div>
       <div class="grow"><label class="field" for="fcWeight">Gewicht (kg)</label><input id="fcWeight" data-n="calc" data-k="weight" inputmode="decimal" value="${esc(n.weight || '')}"></div></div>
-    <label class="field" for="fcAct">Aktivität</label><select id="fcAct" data-n="calc" data-k="act">${ACTS.map(([v, l, d]) => `<option value="${v}" ${+n.act === v ? 'selected' : ''}>${l}: ${d}</option>`).join('')}</select>
+    <label class="field">Training und Sport</label>
+    <div class="chips seg">${[['1', 'Separat gutschreiben'], ['0', 'In Aktivität enthalten']].map(([v, l]) => `<button class="chip ${(n.sport ? '1' : '0') === v ? 'on' : ''}" data-a="fCalcSet" data-k="sport" data-v="${v}">${l}</button>`).join('')}</div>
+    <div class="muted small" style="margin-top:6px">${n.sport ? 'Wähle bei Aktivität nur deinen Alltag ohne Sport. Trainings und eingetragene Aktivitäten kommen am jeweiligen Tag dazu.' : 'Dein Training steckt im Aktivitätsfaktor, jeder Tag hat dasselbe Ziel.'}</div>
+    <label class="field" for="fcAct">${n.sport ? 'Alltag (ohne Sport)' : 'Aktivität'}</label><select id="fcAct" data-n="calc" data-k="act">${(n.sport ? ACTS_DAILY : ACTS).map(([v, l, d]) => `<option value="${v}" ${+n.act === v ? 'selected' : ''}>${l}: ${d}</option>`).join('')}</select>
     <label class="field">Ziel</label>
     <div class="chips">${GOALS.map(([v, l]) => `<button class="chip ${n.goal === v ? 'on' : ''}" data-a="fCalcSet" data-k="goal" data-v="${v}">${l}</button>`).join('')}</div>
     ${PCTS[n.goal] ? `<label class="field">${n.goal === 'cut' ? 'Defizit' : 'Überschuss'} pro Tag</label>
@@ -402,13 +457,33 @@ Object.assign(ACT, {
     ui.sheet = null; render(); toast('Gespeichert');
   },
   fDelFood: async () => { const id = ui.sheet.id; if (!await ask('Lebensmittel aus deiner Liste löschen? Einträge bleiben erhalten.', 'Löschen')) return; S.foods = S.foods.filter(f => f.id !== id); ui.sheet = null; save(); render(); },
+  fAct: d => {
+    const a = d.id && (S.acts || []).find(x => x.id === d.id);
+    ui.sheet = a ? { type: 'fActS', id: a.id, type2: a.type, min: a.min ? String(a.min) : '', steps: a.steps ? String(a.steps) : '', kcal: String(a.kcal), name: a.name || '', kEd: true }
+      : { type: 'fActS', type2: 'run', min: '', steps: '', kcal: '' };
+    render();
+  },
+  fActType: d => { const s = ui.sheet; readAct(); s.type2 = d.v; if (!s.kEd) s.kcal = autoK(s); render(); },
+  fSaveAct: () => {
+    const s = ui.sheet; readAct(); const k = num(s.kcal);
+    if (!k) return toast(s.type2 === 'steps' ? 'Bitte Schritte oder kcal eintragen' : 'Bitte Dauer oder kcal eintragen');
+    S.acts = S.acts || [];
+    const data = { type: s.type2, min: num(s.min), steps: num(s.steps), kcal: Math.round(k), ...(s.type2 === 'other' && s.name ? { name: s.name } : {}) };
+    const a = s.id && S.acts.find(x => x.id === s.id);
+    if (a) { Object.keys(a).forEach(x => { if (!['id', 'day', 't'].includes(x)) delete a[x]; }); Object.assign(a, data); }
+    else S.acts.push({ id: uid(), day: ui.fDay || dayKey(Date.now()), t: Date.now(), ...data });
+    ui.sheet = null; save(); render(); toast(sportOn() ? `+${fmt(k, 0)} kcal zum Tagesziel` : 'Aktivität gespeichert');
+  },
+  fDelAct: async () => { const id = ui.sheet.id; if (!await ask('Aktivität löschen?', 'Löschen')) return; S.acts = (S.acts || []).filter(a => a.id !== id); ui.sheet = null; save(); render(); },
   fCalc: () => {
-    const n = { sex: 'm', act: 1.55, goal: 'keep', ...(S.nutri || {}) }; delete n.target;
+    const n = { sex: 'm', ...(S.nutri ? { act: 1.55 } : { act: 1.2, sport: true }), goal: 'keep', ...(S.nutri || {}) }; delete n.target;
     if (!n.weight) n.weight = lastBodyKg() ? inVal(lastBodyKg()) : '';
     const r = calcNeed(n);
     ui.sheet = { type: 'fCalc', n, t: { ...(target() || r || {}) } }; render();
   },
-  fCalcSet: d => { ui.sheet.n[d.k] = d.v; if (d.k === 'goal') delete ui.sheet.n.pct; const r = calcNeed(ui.sheet.n); if (r) ui.sheet.t = r; else readTargets(); render(); },
+  fCalcSet: d => { const n = ui.sheet.n;
+    if (d.k === 'sport') { n.sport = d.v === '1'; if (n.sport && +n.act > 1.375) n.act = 1.2; if (!n.sport && +n.act < 1.375) n.act = 1.55; d = { k: '_', v: 0 }; }
+    else n[d.k] = d.v; if (d.k === 'goal') delete ui.sheet.n.pct; const r = calcNeed(ui.sheet.n); if (r) ui.sheet.t = r; else readTargets(); render(); },
   fSaveTarget: () => {
     const t = {}; ['k', 'p', 'c', 'f'].forEach(k => { t[k] = num($('#ft_' + k).value); });
     if (!t.k) return toast('Bitte ein Kalorienziel eingeben');
@@ -417,6 +492,9 @@ Object.assign(ACT, {
   }
 });
 VIEWS.food = viewFood;
+const autoK = s => { const k = actKcal(s.type2, s.min, s.steps); return k ? String(k) : ''; };
+function readAct() { const s = ui.sheet, a = $('#faAmt'), k = $('#faK'), n = $('#faName');
+  if (a) { if (s.type2 === 'steps') s.steps = a.value; else s.min = a.value; } if (k) s.kcal = k.value; if (n) s.name = n.value.trim(); }
 function readTargets() { const s = ui.sheet; ['k', 'p', 'c', 'f'].forEach(k => { const el = $('#ft_' + k); if (el) s.t[k] = num(el.value); }); }
 
 // Eingaben in den Ernährungs-Sheets (wird aus dem globalen input-Handler aufgerufen)
@@ -425,6 +503,8 @@ function foodInput(t) {
   if (t.id === 'fQ') { s.q = t.value; s.err = ''; refreshList(s); searchOnline(); return true; }
   if (t.id && t.id.startsWith('ft_')) { s.t[t.id.slice(3)] = num(t.value); return true; }
   if (t.id === 'fG') { s.amt = t.value; updAmount(s); return true; }
+  if (t.dataset.n === 'act') { if (s.type2 === 'steps') s.steps = t.value; else s.min = t.value; if (!s.kEd) { s.kcal = autoK(s); const k = $('#faK'); if (k) k.value = s.kcal; } return true; }
+  if (t.dataset.n === 'actk') { s.kcal = t.value; s.kEd = !!t.value; return true; }
   if (t.dataset.n === 'calc') {
     s.n[t.dataset.k] = t.value; const r = calcNeed(s.n);
     $('#fCalcOut').innerHTML = calcOut(r);

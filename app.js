@@ -58,7 +58,7 @@ const MACHINE_RX = /presse|turm|kabel|butterfly|latziehen|maschine|gerät|beinst
 const fresh = () => ({
   v: 1,
   exercises: DEFAULT_EX.map(([name, muscle, kind]) => ({ id: uid(), name, muscle, kind: kind || 'weight', machine: !kind && MACHINE_RX.test(name) })),
-  workouts: [], locations: [], plans: [], body: [], active: null, foods: [], meals: [], nutri: null,
+  workouts: [], locations: [], plans: [], body: [], active: null, foods: [], meals: [], acts: [], nutri: null,
   settings: { weeklyGoal: 3, rest: 0, autoLoc: true, r2: 1, step: 2.5, wake: true }
 });
 let S = fresh();
