@@ -99,6 +99,7 @@ const macroLine = x => `E ${fmt(x.p || 0, 0)} · K ${fmt(x.c || 0, 0)} · F ${fm
 function viewFood() {
   const key = ui.fDay || (ui.fDay = dayKey(Date.now())), today = dayKey(Date.now());
   const E = dayEntries(key), T = sumOf(E), tg = targetFor(key), burn = dayBurn(key), burnSum = burn.reduce((a, x) => a + x.kcal, 0);
+  let srcDay, prevM;
   const label = key === today ? 'Heute' : key === shiftDay(today, -1) ? 'Gestern' : fmtDate(dayTs(key));
   const left = tg ? tg.k - T.k : 0;
   const micro = [['su', 'Zucker'], ['fi', 'Ballaststoffe'], ['sa', 'Salz']].filter(([k]) => T[k + 'n']).map(([k, l]) => `${l} ${fmt(T[k], 1)} g`);
@@ -120,8 +121,10 @@ function viewFood() {
   </section>
   <div class="row" style="gap:8px"><button class="big primary grow" style="margin:4px 0 8px" data-a="fAdd">+ Essen eintragen</button>
     <button class="big secondary" style="width:auto;margin:4px 0 8px;padding:16px 18px;border-style:solid" data-a="fScan" aria-label="Barcode scannen">📷</button></div>
+  ${!E.length && (srcDay = lastFilled(key, null)) ? `<button class="copyday" data-a="fCopy" data-from="${srcDay}" data-m="">↻ Essen ${dayRef(srcDay, key)} übernehmen<span class="muted">${mealOf(srcDay, null).length} Einträge · ${fmt(sumOf(mealOf(srcDay, null)).k, 0)} kcal · Mengen anpassbar ›</span></button>` : ''}
   ${MEALS.map((name, m) => { const es = E.filter(e => (e.m || 0) === m), s = sumOf(es);
     return `<section class="card meal"><div class="row between"><h3>${name}</h3><div class="row" style="gap:10px">${es.length ? `<span class="muted small">${fmt(s.k, 0)} kcal</span>` : ''}<button class="icon-btn sm" data-a="fAdd" data-m="${m}" aria-label="Zu ${name} hinzufügen">+</button></div></div>
+      ${!es.length && E.length && (prevM = mealOf(shiftDay(key, -1), m)).length ? `<button class="link small copymeal" data-a="fCopy" data-from="${shiftDay(key, -1)}" data-m="${m}">↻ Wie gestern übernehmen · ${fmt(sumOf(prevM).k, 0)} kcal</button>` : ''}
       ${es.map(e => { const x = per(e.v, e.g); return `<button class="fentry" data-a="fEdit" data-id="${e.id}"><span class="grow"><b>${esc(e.name)}</b>${e.brand ? ` <small class="muted">${esc(e.brand)}</small>` : ''}<br><small class="muted">${e.por ? `${e.por === 0.5 ? '½' : fmt(e.por, 2) + '×'} Portion · ` : ''}${fmt(e.g, 0)} ${e.unit || 'g'} · ${macroLine(x)}</small></span><span class="kc">${fmt(x.k || 0, 0)}</span><span class="muted">›</span></button>`; }).join('')}</section>`; }).join('')}
   <section class="card"><div class="row between"><h3>Bewegung</h3><div class="row" style="gap:10px">${burnSum ? `<span class="muted small">${sportOn() ? '+' : ''}${fmt(burnSum, 0)} kcal</span>` : ''}<button class="icon-btn sm" data-a="fAct" aria-label="Aktivität eintragen">+</button></div></div>
     ${burn.map(b => `<${b.id ? `button class="fentry" data-a="fAct" data-id="${b.id}"` : 'div class="fentry"'}><span class="grow">${b.icon} <b>${esc(b.label)}</b><br><small class="muted">${b.sub}${b.id ? '' : ' · aus deinem Training'}</small></span><span class="kc">~${fmt(b.kcal, 0)}</span>${b.id ? '<span class="muted">›</span></button>' : '<span class="muted" style="width:9px"></span></div>'}`).join('')}
@@ -151,7 +154,11 @@ function fList(q) {
   const online = qq.length >= 2 && cat !== 'dish' && cat !== 'food', browse = !qq && cat !== 'all';
   const dishes = s.dishes = qq.length >= 2 || browse ? findDishes(qq, hits, cat) : [];
   const res = online && s.res && s.resQ ? s.res : null;
-  return `${hits.length ? `<div class="section-title" style="margin-top:4px">${qq ? 'Deine Lebensmittel' : 'Zuletzt verwendet'}</div>${foodRows(hits.slice(0, qq ? 5 : 30), 'fPick')}`
+  const day = ui.fDay || dayKey(Date.now()), from = !qq && cat === 'all' ? lastFilled(day, s.m) : null, prev = from ? mealOf(from, s.m) : [];
+  return `${prev.length ? `<div class="section-title row between" style="margin-top:4px"><span>${MEALS[s.m]} ${dayRef(from, day)}</span>${prev.length > 1 ? `<button class="link small" data-a="fCopy" data-from="${from}" data-m="${s.m}">Alle übernehmen ›</button>` : ''}</div>
+    ${prev.map(e => `<div class="frow"><button class="fmain" data-a="fRepeatEdit" data-id="${e.id}"><b>${esc(e.name)}</b>${e.brand ? ` <small>${esc(e.brand)}</small>` : ''}<br><small>${e.por ? `${e.por === 0.5 ? '½' : fmt(e.por, 2) + '×'} Portion · ` : ''}${fmt(e.g, 0)} ${e.unit || 'g'} · ${fmt(kcalFrom(per(e.v, e.g)) || 0, 0)} kcal</small></button>
+      <button class="fquick" data-a="fRepeat" data-id="${e.id}" aria-label="${esc(e.name)} mit gleicher Menge hinzufügen"><b>+</b><small>${fmt(e.g, 0)} ${e.unit || 'g'}</small></button></div>`).join('')}` : ''}
+  ${hits.length ? `<div class="section-title" ${prev.length ? '' : 'style="margin-top:4px"'}>${qq ? 'Deine Lebensmittel' : 'Zuletzt verwendet'}</div>${foodRows(hits.slice(0, qq ? 5 : 30), 'fPick')}`
     : qq || browse ? '' : '<div class="muted small" style="margin:6px 4px 12px">Tippe zum Suchen, z. B. „Skyr“ oder „Haferflocken“. Oder scanne einen Barcode.</div>'}
   ${dishes.length ? `<div class="section-title">${{ all: 'Eingebaute Liste', food: 'Lebensmittel · USDA', drink: 'Getränke', dish: 'Gerichte · Schätzwerte' }[cat]}</div>${foodRows(dishes, 'fPickDish')}` : ''}
   ${online ? `<div class="section-title row between"><span>Open Food Facts</span>${s.busy ? '<span class="spin" aria-label="Lädt"></span>' : ''}</div>
@@ -187,6 +194,7 @@ function foodSheetHTML(s) {
     <div id="fList">${fList(s.q || '')}</div>
     <button class="big secondary" data-a="fNewFood">+ Eigenes Lebensmittel anlegen</button>
     <button class="big primary" id="fAddDone" data-a="fAddClose" ${s.added ? '' : 'hidden'}>Fertig</button>`;
+  if (s.type === 'fCopy') return copyHTML(s);
   if (s.type === 'fPortion') { const f = s.food, u = unitOf(f);
     return `<h2>${esc(f.name)}</h2>${f.brand ? `<div class="muted small">${esc(f.brand)}</div>` : ''}
     <div class="muted small" style="margin-top:4px">${fmt(kcalFrom(f) || 0, 0)} kcal pro 100 ${u}${f.src === 'off' ? ' · Open Food Facts' : f.src === 'usda' ? ' · USDA-Nährwertdatenbank' : f.src === 'dish' ? ' · Schätzwert, je nach Rezept ±20 %' : ''}</div>
@@ -377,6 +385,48 @@ function addEntry(food, g, m, por) {
   S.meals.push({ id: uid(), day: ui.fDay || dayKey(Date.now()), m, foodId: f.id, name: f.name, brand: f.brand || '', unit: unitOf(f), g, ...(por ? { por } : {}), v, t: Date.now() });
   return v;
 }
+/* ---------- Von einem anderen Tag übernehmen ---------- */
+const dayLabel = key => { const t = dayKey(Date.now()); return key === t ? 'Heute' : key === shiftDay(t, -1) ? 'Gestern' : key === shiftDay(t, -2) ? 'Vorgestern' : fmtDate(dayTs(key)); };
+const dayRef = (key, rel) => key === shiftDay(rel, -1) ? 'von gestern' : 'vom ' + fmtDate(dayTs(key));
+const mealOf = (key, m) => dayEntries(key).filter(e => m == null || (e.m || 0) === m);
+function lastFilled(key, m) { for (let i = 1; i <= 14; i++) { const d = shiftDay(key, -i); if (mealOf(d, m).length) return d; } return null; }
+function copyEntry(e, g, m) {
+  const f = S.foods.find(x => x.id === e.foodId); if (f) { f.last = Date.now(); f.n = (f.n || 0) + 1; }
+  const por = e.por ? Math.round(e.por * g / e.g * 100) / 100 : 0;
+  S.meals.push({ id: uid(), day: ui.fDay || dayKey(Date.now()), m, foodId: e.foodId, name: e.name, brand: e.brand || '', unit: e.unit || 'g', g, ...(por ? { por } : {}), v: { ...e.v }, t: Date.now() });
+}
+function openCopy(from, m) {
+  const to = ui.fDay || dayKey(Date.now());
+  ui.sheet = { type: 'fCopy', to, from: from || lastFilled(to, m) || shiftDay(to, -1), m };
+  copyReset(ui.sheet); render();
+}
+function copyReset(s) { s.sel = {}; mealOf(s.from, s.m).forEach(e => { s.sel[e.id] = { on: true, g: inVal(e.g) }; }); }
+function copySum(s) {
+  let n = 0, k = 0; mealOf(s.from, s.m).forEach(e => { const x = s.sel[e.id]; if (!x || !x.on) return; const g = num(x.g); if (g > 0) { n++; k += kcalFrom(per(e.v, g)) || 0; } });
+  return { n, k };
+}
+function copyBtn(s) { const { n, k } = copySum(s); return n ? `${n} ${n === 1 ? 'Eintrag' : 'Einträge'} übernehmen · ${fmt(k, 0)} kcal` : 'Nichts ausgewählt'; }
+function copyHTML(s) {
+  const E = mealOf(s.from, s.m), canNext = shiftDay(s.from, 1) < s.to;
+  return `<h2>${s.m == null ? 'Tag' : MEALS[s.m]} übernehmen</h2>
+    <div class="muted small" style="margin-top:4px">Wird zu ${dayLabel(s.to) === 'Heute' ? 'heute' : dayLabel(s.to).toLowerCase() === 'gestern' ? 'gestern' : fmtDate(dayTs(s.to))} hinzugefügt. Häkchen weg oder Menge ändern, wenn's diesmal anders war.</div>
+    <div class="row between daynav" style="margin-top:10px"><button class="icon-btn" data-a="fCopyDay" data-n="-1" aria-label="Früherer Tag">‹</button>
+      <span class="grow" style="text-align:center"><b>Von ${dayLabel(s.from).replace(/^(Heute|Gestern|Vorgestern)$/, x => x.toLowerCase())}</b><div class="muted small">${fmtDate(dayTs(s.from))}</div></span>
+      <button class="icon-btn" data-a="fCopyDay" data-n="1" aria-label="Späterer Tag" ${canNext ? '' : 'disabled'}>›</button></div>
+    <div class="chips cats" style="margin:10px 0 4px"><button class="chip ${s.m == null ? 'on' : ''}" data-a="fCopyMeal" data-m="">Ganzer Tag</button>${MEALS.map((n, m) => `<button class="chip ${m === s.m ? 'on' : ''}" data-a="fCopyMeal" data-m="${m}">${n}</button>`).join('')}</div>
+    ${E.length ? MEALS.map((name, m) => { const es = E.filter(e => (e.m || 0) === m); if (!es.length) return '';
+      return `${s.m == null ? `<div class="section-title">${name}</div>` : ''}${es.map(e => { const x = s.sel[e.id] || { on: false, g: inVal(e.g) };
+        return `<div class="cprow ${x.on ? '' : 'off'}" data-id="${e.id}"><button class="ck ${x.on ? 'on' : ''}" data-a="fCopyTog" data-id="${e.id}" role="checkbox" aria-checked="${x.on}" aria-label="${esc(e.name)} übernehmen">${x.on ? '✓' : ''}</button>
+          <span class="grow"><b>${esc(e.name)}</b><br><small class="muted" id="cpk_${e.id}">${fmt(kcalFrom(per(e.v, num(x.g))) || 0, 0)} kcal${e.por ? ` · ${fmt(e.por * num(x.g) / e.g, 2)}× Portion` : ''}</small></span>
+          <input class="cpg" data-n="cpg" data-id="${e.id}" inputmode="decimal" value="${esc(x.g)}" aria-label="Menge ${esc(e.name)}"><span class="muted small cpu">${e.unit || 'g'}</span></div>`; }).join('')}`; }).join('')
+      : `<div class="muted small" style="margin:14px 4px">An diesem Tag ist ${s.m == null ? 'nichts' : 'für ' + MEALS[s.m] + ' nichts'} eingetragen.</div>`}
+    <button class="big primary" id="fCopyGo" data-a="fCopyGo" ${copySum(s).n ? '' : 'disabled'}>${copyBtn(s)}</button>`;
+}
+function copyInput(t) {
+  const s = ui.sheet, e = S.meals.find(x => x.id === t.dataset.id), x = s.sel[t.dataset.id]; if (!e || !x) return;
+  x.g = t.value; const k = $('#cpk_' + e.id); if (k) k.textContent = `${fmt(kcalFrom(per(e.v, num(x.g))) || 0, 0)} kcal${e.por ? ` · ${fmt(e.por * num(x.g) / e.g, 2)}× Portion` : ''}`;
+  const b = $('#fCopyGo'); if (b) { b.textContent = copyBtn(s); b.disabled = !copySum(s).n; }
+}
 function openPortion(food, m, entry) {
   const mode = food.serv && (!entry || entry.por) ? 'p' : 'g';
   const amt = entry ? (mode === 'p' ? entry.por : entry.g) : (mode === 'p' ? 1 : 100);
@@ -407,7 +457,7 @@ Object.assign(ACT, {
   fDay: d => { ui.fDay = shiftDay(ui.fDay, +d.n); if (ui.fDay > dayKey(Date.now())) ui.fDay = dayKey(Date.now()); render(); },
   fToday: () => { ui.fDay = dayKey(Date.now()); render(); },
   fAdd: d => { ui.sheet = { type: 'fAdd', m: d.m != null ? +d.m : defMeal(), q: '' }; render(); const q = $('#fQ'); if (q) q.focus(); },
-  fMeal: (d, el) => { ui.sheet.m = +d.m; el.parentNode.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === el)); },
+  fMeal: (d, el) => { ui.sheet.m = +d.m; el.parentNode.querySelectorAll('.chip').forEach(c => c.classList.toggle('on', c === el)); if (ui.sheet.type === 'fAdd') refreshList(ui.sheet); },
   fScan: () => { const m = ui.sheet && ui.sheet.m != null ? ui.sheet.m : defMeal(); ui.sheet = { type: 'fScan', m }; render(); },
   fCodeGo: () => lookupCode($('#fCode').value),
   fPick: d => { const f = S.foods.find(x => x.id === d.id); if (f) openPortion(f, ui.sheet.m); },
@@ -422,6 +472,26 @@ Object.assign(ACT, {
     const h = $('#fAddDone'); if (h) h.hidden = false;
   },
   fAddClose: () => { ui.sheet = null; render(); },
+  fCopy: d => openCopy(d.from || null, d.m === '' || d.m == null ? null : +d.m),
+  fCopyDay: d => { const s = ui.sheet, n = shiftDay(s.from, +d.n); if (n >= s.to) return; s.from = n; copyReset(s); render(); },
+  fCopyMeal: d => { const s = ui.sheet; s.m = d.m === '' ? null : +d.m; if (!mealOf(s.from, s.m).length) s.from = lastFilled(s.to, s.m) || s.from; copyReset(s); render(); },
+  fCopyTog: d => { const s = ui.sheet, x = s.sel[d.id]; if (!x) return; x.on = !x.on; render(); },
+  fCopyGo: () => {
+    const s = ui.sheet; let n = 0, k = 0;
+    mealOf(s.from, s.m).forEach(e => { const x = s.sel[e.id]; const g = x && x.on ? Math.round(num(x.g) * 10) / 10 : 0; if (g > 0) { copyEntry(e, g, e.m || 0); n++; k += kcalFrom(per(e.v, g)) || 0; } });
+    if (!n) return; ui.sheet = null; save(); render(); toast(`${n} ${n === 1 ? 'Eintrag' : 'Einträge'} übernommen · ${fmt(k, 0)} kcal`);
+  },
+  fRepeat: (d, el) => {
+    const s = ui.sheet, e = S.meals.find(x => x.id === d.id); if (!e) return;
+    copyEntry(e, e.g, s.m); save(); s.added = (s.added || 0) + 1; el.classList.add('done'); el.innerHTML = '<b>✓</b>';
+    toast(`${e.name}: ${fmt(e.g, 0)} ${e.unit || 'g'} · ${fmt(kcalFrom(per(e.v, e.g)) || 0, 0)} kcal zu ${MEALS[s.m]}`);
+    const h = $('#fAddDone'); if (h) h.hidden = false;
+  },
+  fRepeatEdit: d => {
+    const e = S.meals.find(x => x.id === d.id); if (!e) return; const f = S.foods.find(x => x.id === e.foodId), m = ui.sheet.m;
+    const food = { ...(f || {}), ...e.v, id: f ? f.id : undefined, name: e.name, brand: e.brand, unit: e.unit, serv: f ? f.serv : 0, servLabel: f ? f.servLabel : '', src: f ? f.src : 'own' };
+    openPortion(food, m); const ps = ui.sheet; if (e.por && food.serv) { ps.mode = 'p'; ps.amt = amtStr(e.por); } else { ps.mode = 'g'; ps.amt = amtStr(e.g); } render();
+  },
   fNewFood: () => openFoodForm({ v: { name: ui.sheet.q || '' }, m: ui.sheet.m, forEntry: true }),
   fUnit: d => { ui.sheet.v = { ...readFoodForm(), unit: d.u }; render(); },
   fSetG: d => { const s = ui.sheet; s.amt = amtStr(+d.g); const el = $('#fG'); if (el) el.value = s.amt; updAmount(s); },
@@ -519,6 +589,7 @@ function foodInput(t) {
   if (t.id === 'fQ') { s.q = t.value; s.err = ''; refreshList(s); searchOnline(); return true; }
   if (t.id && t.id.startsWith('ft_')) { s.t[t.id.slice(3)] = num(t.value); return true; }
   if (t.id === 'fG') { s.amt = t.value; updAmount(s); return true; }
+  if (t.dataset.n === 'cpg') { copyInput(t); return true; }
   if (t.dataset.n === 'act') { if (s.type2 === 'steps') s.steps = t.value; else s.min = t.value; if (!s.kEd) { s.kcal = autoK(s); const k = $('#faK'); if (k) k.value = s.kcal; } return true; }
   if (t.dataset.n === 'actk') { s.kcal = t.value; s.kEd = !!t.value; return true; }
   if (t.dataset.n === 'calc') {

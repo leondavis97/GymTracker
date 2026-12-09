@@ -265,3 +265,13 @@ label.field { display: block; font-size: 13px; color: var(--muted); font-weight:
 .tag { display: inline-block; font-size: 10px; font-weight: 700; padding: 1px 6px; border-radius: 6px; background: var(--chip); color: var(--muted); vertical-align: 2px; text-transform: uppercase; letter-spacing: .03em; }
 .chips.cats { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .chips.cats .chip { white-space: nowrap; flex: none; }
+.copyday { display: block; width: 100%; text-align: left; padding: 12px 14px; margin: 0 0 8px; border: 1px dashed var(--line); border-radius: 14px; font-weight: 600; }
+.copyday .muted { display: block; font-weight: 400; font-size: 13px; margin-top: 2px; }
+.copymeal { display: block; padding: 8px 0 0; }
+.cprow { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+.cprow.off b, .cprow.off small { opacity: .45; }
+.cprow .ck { width: 26px; height: 26px; flex: none; border-radius: 8px; border: 2px solid var(--line); display: grid; place-items: center; font-weight: 700; color: #fff; }
+.cprow .ck.on { background: var(--accent); border-color: var(--accent); }
+.cprow .cpg { width: 74px; text-align: right; padding: 8px 10px; }
+.cprow .cpu { width: 22px; }
+.big:disabled { opacity: .5; }
