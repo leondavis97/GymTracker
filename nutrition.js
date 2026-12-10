@@ -68,8 +68,16 @@ function workoutKcal(w) {
   k += Math.max(0, hours - cardioH) * (STRENGTH_MET - 1) * kg;
   return Math.round(k / 10) * 10;
 }
+// Geplantes Training: Schätzung = Mittel der letzten 5 Trainings, sonst 60 min Kraft
+const planned = key => !!(S.nutri && S.nutri.plan && S.nutri.plan[key]);
+const doneOn = key => S.workouts.some(w => w.end && dayKey(w.start) === key);
+function planKcal() {
+  const ks = S.workouts.filter(w => w.end).sort((a, b) => b.start - a.start).slice(0, 5).map(workoutKcal).filter(k => k > 0);
+  return ks.length ? Math.round(ks.reduce((a, b) => a + b, 0) / ks.length / 10) * 10 : Math.round((STRENGTH_MET - 1) * bodyKg() / 10) * 10;
+}
 function dayBurn(key) {
-  const ws = S.workouts.filter(w => dayKey(w.start) === key).map(w => ({ icon: '🏋️', label: w.plan || 'Training', sub: fmtDur(w.end - w.start), kcal: workoutKcal(w) }));
+  const ws = S.workouts.filter(w => dayKey(w.start) === key && (w.end || !planned(key))).map(w => ({ icon: '🏋️', label: w.plan || 'Training', sub: fmtDur(w.end - w.start), kcal: workoutKcal(w) }));
+  if (planned(key) && !doneOn(key)) ws.push({ icon: '🗓', label: 'Gym geplant', sub: 'Schätzung aus deinen letzten Trainings', kcal: planKcal(), plan: true });
   const as = (S.acts || []).filter(a => a.day === key).map(a => { const t = actType(a.type);
     return { icon: t[3], label: a.type === 'other' && a.name ? a.name : t[1], sub: a.type === 'steps' ? `${fmt(a.steps, 0)} Schritte` : `${fmt(a.min, 0)} min`, kcal: a.kcal, id: a.id }; });
   return [...ws, ...as];
@@ -113,7 +121,7 @@ function viewFood() {
     <button class="icon-btn" data-a="fDay" data-n="1" aria-label="Nächster Tag" ${key >= today ? 'disabled' : ''}>›</button></div>
   <section class="card">
     <div class="row" style="gap:16px">${ring(T.k, tg ? tg.k : 0)}
-      <div class="grow">${tg ? `<div class="muted small">${left >= 0 ? 'Noch übrig' : 'Über dem Ziel'}</div><div class="kleft ${left < 0 ? 'over' : ''}">${fmt(Math.abs(left), 0)} kcal</div>${tg.burn ? `<div class="muted small">inkl. ${fmt(tg.burn, 0)} kcal Bewegung</div>` : ''}`
+      <div class="grow">${tg ? `<div class="muted small">${left >= 0 ? 'Noch übrig' : 'Über dem Ziel'}</div><div class="kleft ${left < 0 ? 'over' : ''}">${fmt(Math.abs(left), 0)} kcal</div>${tg.burn ? `<div class="muted small">inkl. ${fmt(tg.burn, 0)} kcal Bewegung${planned(key) && !doneOn(key) ? ' (Gym geplant)' : ''}</div>` : ''}`
         : `<div class="muted small">Noch kein Tagesziel.</div><button class="link" data-a="fCalc">Kalorienbedarf berechnen ›</button>`}
       </div></div>
     <div class="mbars">${MACROS.map(([k, l]) => macroBar(k, l, T[k], tg ? tg[k] : 0)).join('')}</div>
@@ -127,14 +135,16 @@ function viewFood() {
       ${!es.length && E.length && (prevM = mealOf(shiftDay(key, -1), m)).length ? `<button class="link small copymeal" data-a="fCopy" data-from="${shiftDay(key, -1)}" data-m="${m}">↻ Wie gestern übernehmen · ${fmt(sumOf(prevM).k, 0)} kcal</button>` : ''}
       ${es.map(e => { const x = per(e.v, e.g); return `<button class="fentry" data-a="fEdit" data-id="${e.id}"><span class="grow"><b>${esc(e.name)}</b>${e.brand ? ` <small class="muted">${esc(e.brand)}</small>` : ''}<br><small class="muted">${e.por ? `${e.por === 0.5 ? '½' : fmt(e.por, 2) + '×'} Portion · ` : ''}${fmt(e.g, 0)} ${e.unit || 'g'} · ${macroLine(x)}</small></span><span class="kc">${fmt(x.k || 0, 0)}</span><span class="muted">›</span></button>`; }).join('')}</section>`; }).join('')}
   <section class="card"><div class="row between"><h3>Bewegung</h3><div class="row" style="gap:10px">${burnSum ? `<span class="muted small">${sportOn() ? '+' : ''}${fmt(burnSum, 0)} kcal</span>` : ''}<button class="icon-btn sm" data-a="fAct" aria-label="Aktivität eintragen">+</button></div></div>
-    ${burn.map(b => `<${b.id ? `button class="fentry" data-a="fAct" data-id="${b.id}"` : 'div class="fentry"'}><span class="grow">${b.icon} <b>${esc(b.label)}</b><br><small class="muted">${b.sub}${b.id ? '' : ' · aus deinem Training'}</small></span><span class="kc">~${fmt(b.kcal, 0)}</span>${b.id ? '<span class="muted">›</span></button>' : '<span class="muted" style="width:9px"></span></div>'}`).join('')}
+    ${burn.map(b => b.plan ? `<div class="fentry"><span class="grow">${b.icon} <b>${b.label}</b><br><small class="muted">${b.sub}</small></span><span class="kc">~${fmt(b.kcal, 0)}</span><button class="icon-btn sm" data-a="fPlan" aria-label="Doch kein Gym">✕</button></div>` :
+      `<${b.id ? `button class="fentry" data-a="fAct" data-id="${b.id}"` : 'div class="fentry"'}><span class="grow">${b.icon} <b>${esc(b.label)}</b><br><small class="muted">${b.sub}${b.id ? '' : ' · aus deinem Training'}</small></span><span class="kc">~${fmt(b.kcal, 0)}</span>${b.id ? '<span class="muted">›</span></button>' : '<span class="muted" style="width:9px"></span></div>'}`).join('')}
     ${!burn.length ? '<div class="muted small" style="margin-top:6px">Trainings aus dem Tracker zählen automatisch. Laufen, Rad oder Schritte trägst du mit + ein.</div>' : ''}
+    ${key === today && !planned(key) && !doneOn(key) ? `<button class="link small" data-a="fPlan" style="display:block;margin-top:4px">🗓 Heute Gym geplant? Vormerken, dann steigt dein Ziel schon jetzt</button>` : ''}
     ${burn.length && tg && !sportOn() ? '<div class="muted small" style="margin-top:8px">Wird nicht zum Tagesziel addiert. <button class="link small" data-a="fCalc">Im Tagesziel einschalten</button></div>' : ''}</section>
   ${logged.length ? `<section class="card"><div class="row between"><h2>Letzte 7 Tage</h2><span class="muted small">Ø ${fmt(logged.reduce((a, b) => a + b, 0) / logged.length, 0)} kcal${target() ? ' · Ziel ' + fmt(target().k, 0) : ''}</span></div>
     ${barChart(vals, days.map(d => ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][new Date(dayTs(d)).getDay()]), 6)}</section>` : ''}
   <section class="card"><div class="row between"><h2>Tagesziel</h2><button class="link" data-a="fCalc">${tg ? 'Ändern' : 'Berechnen'}</button></div>
     ${tg ? `<div class="muted small" style="margin-top:4px">${tg.burn ? `Basis ${fmt(tg.k - tg.burn, 0)} + Bewegung ${fmt(tg.burn, 0)} = ` : ''}${fmt(tg.k, 0)} kcal · Eiweiß ${fmt(tg.p, 0)} g · Kohlenhydrate ${fmt(tg.c, 0)} g · Fett ${fmt(tg.f, 0)} g</div>`
-      : '<div class="muted small" style="margin-top:4px">Aus Gewicht, Größe, Alter und Aktivität. Danach siehst du jeden Tag, wie viel noch übrig ist.</div>'}</section>
+      : '<div class="muted small" style="margin-top:4px">Aus Gewicht, Größe, Alter und Aktivität. Danach siehst du jeden Tag, wie viel noch übrig ist.</div>'}${tg && S.nutri && num(S.nutri.weight) ? `<div class="muted small" style="margin-top:6px">Eiweiß ist fest an dein Gewicht gekoppelt (${fmt(tg.p / num(S.nutri.weight), 1)} g pro kg) und steigt an Trainingstagen nicht mit. Die Extra-kcal kommen in die Kohlenhydrate.</div>` : ''}</section>
   <div class="muted small" style="text-align:center;margin:8px 0">Produktdaten: <a href="https://world.openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a> (ODbL)</div>`;
 }
 
@@ -472,6 +482,10 @@ Object.assign(ACT, {
     const h = $('#fAddDone'); if (h) h.hidden = false;
   },
   fAddClose: () => { ui.sheet = null; render(); },
+  fPlan: () => { const key = ui.fDay || dayKey(Date.now()); S.nutri = S.nutri || {}; const p = S.nutri.plan = { ...(S.nutri.plan || {}) };
+    if (p[key]) delete p[key]; else p[key] = 1;
+    Object.keys(p).forEach(k => { if (k < shiftDay(key, -60)) delete p[k]; });
+    save(); render(); toast(p[key] ? `Gym vorgemerkt: ~${fmt(planKcal(), 0)} kcal mehr, vor allem Kohlenhydrate` : 'Vormerkung entfernt'); },
   fCopy: d => openCopy(d.from || null, d.m === '' || d.m == null ? null : +d.m),
   fCopyDay: d => { const s = ui.sheet, n = shiftDay(s.from, +d.n); if (n >= s.to) return; s.from = n; copyReset(s); render(); },
   fCopyMeal: d => { const s = ui.sheet; s.m = d.m === '' ? null : +d.m; if (!mealOf(s.from, s.m).length) s.from = lastFilled(s.to, s.m) || s.from; copyReset(s); render(); },
