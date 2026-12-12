@@ -198,13 +198,14 @@ const gramsOf = s => s.mode === 'p' && s.food.serv ? num(s.amt) * s.food.serv : 
 const amtStr = n => inVal(Math.round(n * 100) / 100);
 function amountRow(s) {
   const f = s.food, u = unitOf(f), p = s.mode === 'p';
-  const quick = p ? [0.5, 1, 2, 3] : [50, 100, 150, 200, 250];
+  const quick = p ? [[0.5, '½'], [1, '1×'], [2, '2×'], [3, '3×']] : amtChips(f);
   return `<div class="row amt"><button class="icon-btn" data-a="fStep" data-d="-1" aria-label="Weniger">−</button>
       <input id="fG" inputmode="decimal" value="${esc(s.amt)}" aria-label="Menge">
       <button class="icon-btn" data-a="fStep" data-d="1" aria-label="Mehr">+</button>
       <span class="amtunit grow">${p ? (num(s.amt) === 1 ? 'Portion' : 'Portionen') : u}</span></div>
     ${f.serv ? `<div class="chips seg" style="margin-top:8px"><button class="chip ${p ? 'on' : ''}" data-a="fMode" data-v="p">Portion (${fmt(f.serv, 0)} ${u})</button><button class="chip ${p ? '' : 'on'}" data-a="fMode" data-v="g">${u === 'ml' ? 'Milliliter' : 'Gramm'}</button></div>` : ''}
-    <div class="chips" style="margin-top:8px">${quick.map(q => `<button class="chip" data-a="fSetG" data-g="${q}">${p ? (q === 0.5 ? '½' : q + '×') : q + ' ' + u}</button>`).join('')}</div>
+    <div class="chips" style="margin-top:8px">${quick.map(([q, l]) => `<button class="chip" data-a="fSetG" data-g="${q}">${l}</button>`).join('')}</div>
+    ${p && (unitOf(f) === 'ml' || f.pack) ? `<div class="chips" style="margin-top:8px">${amtChips(f).slice(0, unitOf(f) === 'ml' ? 4 : 1).map(([q, l]) => `<button class="chip" data-a="fSetG" data-g="${q}" data-sw="g">${l}</button>`).join('')}</div>` : ''}
     <div class="muted small" id="fAmtHint" style="margin-top:6px">${amtHint(s)}</div>`;
 }
 const amtHint = s => s.mode === 'p' && s.food.serv ? `= ${fmt(gramsOf(s), 0)} ${unitOf(s.food)}${s.food.servLabel ? ` · laut Packung: 1 Portion = ${esc(s.food.servLabel)}` : ''}` : s.food.serv ? '' : 'Keine Portionsgröße hinterlegt. Unter „Nährwerte bearbeiten“ kannst du eine eintragen.';
@@ -318,13 +319,28 @@ function scanCheck() {
 }
 
 /* ---------- Open Food Facts ---------- */
+// Packungsgröße aus OFF "quantity": "330 ml", "0,5 l", "33cl", "6 x 0,33 l" (→ 1 Stück), "1 kg"
+function packSize(q) {
+  const m = String(q || '').toLowerCase().replace(',', '.').match(/(?:\d+\s*[x×]\s*)?(\d+(?:\.\d+)?)\s*(ml|cl|l|g|kg)\b/); if (!m) return 0;
+  const n = +m[1] * { ml: 1, cl: 10, l: 1000, g: 1, kg: 1000 }[m[2]]; return n >= 10 && n <= 5000 ? Math.round(n) : 0;
+}
+// Mengen-Chips: Packung aus OFF, bei Getränken typische Gefäße
+function amtChips(f) {
+  const ml = unitOf(f) === 'ml', out = [];
+  if (f.pack) out.push([f.pack, `Ganze ${ml ? (f.pack >= 400 ? 'Flasche' : 'Dose/Flasche') : 'Packung'} · ${fmt(f.pack, 0)} ${unitOf(f)}`]);
+  if (ml) {
+    if ((kcalFrom(f) || 0) >= 150) out.push([20, 'Shot · 2 cl'], [40, 'Doppelt · 4 cl']);
+    out.push([200, 'Glas · 200 ml'], [330, 'Dose · 330 ml'], [500, 'Flasche · 0,5 l'], [1000, 'Flasche · 1 l']);
+  } else out.push(...[50, 100, 150, 200, 250].map(g => [g, g + ' g']));
+  return out.filter((x, i, a) => a.findIndex(y => y[0] === x[0]) === i);
+}
 function fromOff(p) {
   const n = p.nutriments || {}, g = k => { const v = n[k + '_100g']; return v === undefined || v === '' || v === null || isNaN(+v) ? null : +v; };
   let k = g('energy-kcal'); if (k == null && g('energy') != null) k = g('energy') / 4.184;
   const str = x => !x ? '' : Array.isArray(x) ? str(x[0]) : typeof x === 'object' ? str(x.de || x.main || Object.values(x)[0]) : String(x);
   const v = { name: (str(p.product_name_de) || str(p.product_name) || str(p.generic_name)).trim(), brand: str(p.brands).split(',')[0].trim(), code: str(p.code),
     k, p: g('proteins'), c: g('carbohydrates'), f: g('fat'), su: g('sugars'), fi: g('fiber'), sa: g('salt'),
-    serv: +p.serving_quantity || 0, servLabel: str(p.serving_size).trim().slice(0, 40), unit: /\d\s*(ml|cl|l)\b/i.test(str(p.quantity)) ? 'ml' : 'g', src: 'off' };
+    serv: +p.serving_quantity || 0, servLabel: str(p.serving_size).trim().slice(0, 40), unit: /\d\s*(ml|cl|l)\b/i.test(str(p.quantity)) ? 'ml' : 'g', pack: packSize(str(p.quantity)), src: 'off' };
   if (v.k != null) v.k = Math.round(v.k * 10) / 10;
   return v;
 }
@@ -466,7 +482,7 @@ function openFoodForm(o) { ui.sheet = { type: 'fFood', ...o, v: { ...(o.v || {})
 function keepFood(v) {
   S.foods = S.foods || [];
   let f = v.id ? S.foods.find(x => x.id === v.id) : v.code ? S.foods.find(x => x.code === v.code) : v.dish ? S.foods.find(x => x.dish === v.dish) : null;
-  const data = { name: v.name, brand: v.brand || '', code: v.code || '', serv: v.serv || 0, servLabel: v.serv ? v.servLabel || '' : '', unit: v.unit || 'g', src: v.src || 'own', ...(v.dish ? { dish: v.dish } : {}) };
+  const data = { name: v.name, brand: v.brand || '', code: v.code || '', serv: v.serv || 0, servLabel: v.serv ? v.servLabel || '' : '', unit: v.unit || 'g', src: v.src || 'own', ...(v.dish ? { dish: v.dish } : {}), ...(v.pack ? { pack: v.pack } : {}) };
   NUT.forEach(([k]) => { data[k] = v[k] != null ? v[k] : null; });
   if (f) Object.assign(f, data); else { f = { id: uid(), ...data }; S.foods.push(f); }
   return f;
@@ -529,7 +545,7 @@ Object.assign(ACT, {
   },
   fNewFood: () => openFoodForm({ v: { name: ui.sheet.q || '' }, m: ui.sheet.m, forEntry: true }),
   fUnit: d => { ui.sheet.v = { ...readFoodForm(), unit: d.u }; render(); },
-  fSetG: d => { const s = ui.sheet; s.amt = amtStr(+d.g); const el = $('#fG'); if (el) el.value = s.amt; updAmount(s); },
+  fSetG: d => { const s = ui.sheet; if (d.sw && s.mode !== d.sw) { s.mode = d.sw; s.amt = amtStr(+d.g); return render(); } s.amt = amtStr(+d.g); const el = $('#fG'); if (el) el.value = s.amt; updAmount(s); },
   fStep: d => { const s = ui.sheet, p = s.mode === 'p', cur = num($('#fG').value), st = p ? (cur < 1 || (cur === 1 && +d.d < 0) ? 0.5 : 1) : 10;
     const n = Math.max(p ? 0.5 : 0, Math.round((cur + st * +d.d) / st) * st); s.amt = amtStr(n); $('#fG').value = s.amt; updAmount(s); },
   fMode: d => { const s = ui.sheet; if (s.mode === d.v) return; const g = gramsOf({ ...s, amt: $('#fG').value });
