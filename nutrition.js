@@ -89,6 +89,27 @@ function targetFor(key) {
   return b ? { ...tg, k: tg.k + b, c: tg.c + Math.round(b / 4), burn: b } : tg;
 }
 
+/* ---------- Durchschnitt (ohne unvollständige Tage) ---------- */
+const skipped = key => !!(S.nutri && S.nutri.skip && S.nutri.skip[key]);
+const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+function nutriAvgCard(end) {
+  const today = dayKey(Date.now()); end = end || today;
+  const n = ui.nAvg || 7, days = Array.from({ length: n }, (_, i) => shiftDay(end, i - n + 1));
+  const sums = days.map(d => sumOf(dayEntries(d))), vals = sums.map(x => Math.round(x.k));
+  if (!vals.some(v => v > 0)) return '';
+  // gezählt: Tage mit Einträgen, nicht als unvollständig markiert, und nicht der laufende Tag
+  const use = days.map((d, i) => vals[i] > 0 && !skipped(d) && d !== today);
+  const U = sums.filter((x, i) => use[i]), c = U.length, avg = k => c ? U.reduce((a, x) => a + (x[k] || 0), 0) / c : 0;
+  const tg = target(), excl = days.filter((d, i) => vals[i] > 0 && skipped(d)).length;
+  const row = (k, l, u) => `<div class="tile"><b>${fmt(avg(k), 0)}${u ? ' ' + u : ''}</b><span>${l}${tg && tg[k] ? ` · Ziel ${fmt(tg[k], 0)}` : ''}</span></div>`;
+  const micro = [['su', 'Zucker'], ['fi', 'Ballaststoffe'], ['sa', 'Salz']].filter(([k]) => U.some(x => x[k + 'n'])).map(([k, l]) => `${l} ${fmt(avg(k), 1)} g`);
+  return `<section class="card"><div class="row between"><h2>Ø Ernährung</h2><div class="chips">${[[7, '7 Tage'], [30, '30 Tage']].map(([v, l]) => `<button class="chip ${n === v ? 'on' : ''}" data-a="fAvg" data-n="${v}">${l}</button>`).join('')}</div></div>
+    ${c ? `<div class="tiles" style="margin:10px 0 0">${row('k', 'kcal pro Tag')}${row('p', 'Eiweiß', 'g')}${row('c', 'Kohlenhydrate', 'g')}${row('f', 'Fett', 'g')}</div>
+      ${micro.length ? `<div class="muted small" style="margin-top:8px">Ø ${micro.join(' · ')}</div>` : ''}` : '<div class="muted small" style="margin-top:8px">Noch kein abgeschlossener Tag in diesem Zeitraum.</div>'}
+    <div class="muted small" style="margin-top:8px">Aus ${c} ${c === 1 ? 'Tag' : 'Tagen'}${days.includes(today) ? ', ohne heute' : ''}${excl ? `, ${excl} unvollständige${excl === 1 ? 'r' : ''} Tag${excl === 1 ? '' : 'e'} ausgelassen` : ''}. Graue Balken zählen nicht mit.</div>
+    ${barChart(vals, days.map((d, i) => n <= 7 ? WD[new Date(dayTs(d)).getDay()] : i % 5 === (n - 1) % 5 ? fmtDate(dayTs(d), { day: 'numeric', month: 'numeric' }) : ''), n - 1, days.map((d, i) => !use[i] && d !== today))}</section>`;
+}
+
 /* ---------- Ansicht ---------- */
 function ring(val, max) {
   const r = 50, C = 2 * Math.PI * r, pct = max ? Math.min(1, val / max) : 0, over = max && val > max;
@@ -111,10 +132,6 @@ function viewFood() {
   const label = key === today ? 'Heute' : key === shiftDay(today, -1) ? 'Gestern' : fmtDate(dayTs(key));
   const left = tg ? tg.k - T.k : 0;
   const micro = [['su', 'Zucker'], ['fi', 'Ballaststoffe'], ['sa', 'Salz']].filter(([k]) => T[k + 'n']).map(([k, l]) => `${l} ${fmt(T[k], 1)} g`);
-  // Letzte 7 Tage (bis zum gewählten Tag)
-  const days = Array.from({ length: 7 }, (_, i) => shiftDay(key, i - 6));
-  const vals = days.map(d => Math.round(sumOf(dayEntries(d)).k));
-  const logged = vals.filter(v => v > 0);
   return `<div class="page-title">Ernährung</div>
   <div class="row between daynav"><button class="icon-btn" data-a="fDay" data-n="-1" aria-label="Vorheriger Tag">‹</button>
     <button class="grow" data-a="fToday"><b>${label}</b>${key !== today && label !== 'Gestern' ? '' : `<div class="muted small">${fmtDate(dayTs(key))}</div>`}</button>
@@ -134,14 +151,15 @@ function viewFood() {
     return `<section class="card meal"><div class="row between"><h3>${name}</h3><div class="row" style="gap:10px">${es.length ? `<span class="muted small">${fmt(s.k, 0)} kcal</span>` : ''}<button class="icon-btn sm" data-a="fAdd" data-m="${m}" aria-label="Zu ${name} hinzufügen">+</button></div></div>
       ${!es.length && E.length && (prevM = mealOf(shiftDay(key, -1), m)).length ? `<button class="link small copymeal" data-a="fCopy" data-from="${shiftDay(key, -1)}" data-m="${m}">↻ Wie gestern übernehmen · ${fmt(sumOf(prevM).k, 0)} kcal</button>` : ''}
       ${es.map(e => { const x = per(e.v, e.g); return `<button class="fentry" data-a="fEdit" data-id="${e.id}"><span class="grow"><b>${esc(e.name)}</b>${e.brand ? ` <small class="muted">${esc(e.brand)}</small>` : ''}<br><small class="muted">${e.por ? `${e.por === 0.5 ? '½' : fmt(e.por, 2) + '×'} Portion · ` : ''}${fmt(e.g, 0)} ${e.unit || 'g'} · ${macroLine(x)}</small></span><span class="kc">${fmt(x.k || 0, 0)}</span><span class="muted">›</span></button>`; }).join('')}</section>`; }).join('')}
+  ${E.length ? `<div class="skipline">${skipped(key) ? `<span class="tag warn">Nicht in der Statistik</span> <button class="link small" data-a="fSkip">Wieder zählen</button>`
+    : `<button class="link small muted" data-a="fSkip">Tag nicht vollständig erfasst? Aus der Statistik nehmen</button>`}</div>` : ''}
   <section class="card"><div class="row between"><h3>Bewegung</h3><div class="row" style="gap:10px">${burnSum ? `<span class="muted small">${sportOn() ? '+' : ''}${fmt(burnSum, 0)} kcal</span>` : ''}<button class="icon-btn sm" data-a="fAct" aria-label="Aktivität eintragen">+</button></div></div>
     ${burn.map(b => b.plan ? `<div class="fentry"><span class="grow">${b.icon} <b>${b.label}</b><br><small class="muted">${b.sub}</small></span><span class="kc">~${fmt(b.kcal, 0)}</span><button class="icon-btn sm" data-a="fPlan" aria-label="Doch kein Gym">✕</button></div>` :
       `<${b.id ? `button class="fentry" data-a="fAct" data-id="${b.id}"` : 'div class="fentry"'}><span class="grow">${b.icon} <b>${esc(b.label)}</b><br><small class="muted">${b.sub}${b.id ? '' : ' · aus deinem Training'}</small></span><span class="kc">~${fmt(b.kcal, 0)}</span>${b.id ? '<span class="muted">›</span></button>' : '<span class="muted" style="width:9px"></span></div>'}`).join('')}
     ${!burn.length ? '<div class="muted small" style="margin-top:6px">Trainings aus dem Tracker zählen automatisch. Laufen, Rad oder Schritte trägst du mit + ein.</div>' : ''}
     ${key === today && !planned(key) && !doneOn(key) ? `<button class="link small" data-a="fPlan" style="display:block;margin-top:4px">🗓 Heute Gym geplant? Vormerken, dann steigt dein Ziel schon jetzt</button>` : ''}
     ${burn.length && tg && !sportOn() ? '<div class="muted small" style="margin-top:8px">Wird nicht zum Tagesziel addiert. <button class="link small" data-a="fCalc">Im Tagesziel einschalten</button></div>' : ''}</section>
-  ${logged.length ? `<section class="card"><div class="row between"><h2>Letzte 7 Tage</h2><span class="muted small">Ø ${fmt(logged.reduce((a, b) => a + b, 0) / logged.length, 0)} kcal${target() ? ' · Ziel ' + fmt(target().k, 0) : ''}</span></div>
-    ${barChart(vals, days.map(d => ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][new Date(dayTs(d)).getDay()]), 6)}</section>` : ''}
+  ${nutriAvgCard(key)}
   <section class="card"><div class="row between"><h2>Tagesziel</h2><button class="link" data-a="fCalc">${tg ? 'Ändern' : 'Berechnen'}</button></div>
     ${tg ? `<div class="muted small" style="margin-top:4px">${tg.burn ? `Basis ${fmt(tg.k - tg.burn, 0)} + Bewegung ${fmt(tg.burn, 0)} = ` : ''}${fmt(tg.k, 0)} kcal · Eiweiß ${fmt(tg.p, 0)} g · Kohlenhydrate ${fmt(tg.c, 0)} g · Fett ${fmt(tg.f, 0)} g</div>`
       : '<div class="muted small" style="margin-top:4px">Aus Gewicht, Größe, Alter und Aktivität. Danach siehst du jeden Tag, wie viel noch übrig ist.</div>'}${tg && S.nutri && num(S.nutri.weight) ? `<div class="muted small" style="margin-top:6px">Eiweiß ist fest an dein Gewicht gekoppelt (${fmt(tg.p / num(S.nutri.weight), 1)} g pro kg) und steigt an Trainingstagen nicht mit. Die Extra-kcal kommen in die Kohlenhydrate.</div>` : ''}</section>
@@ -482,6 +500,9 @@ Object.assign(ACT, {
     const h = $('#fAddDone'); if (h) h.hidden = false;
   },
   fAddClose: () => { ui.sheet = null; render(); },
+  fAvg: d => { ui.nAvg = +d.n; render(); },
+  fSkip: () => { const key = ui.fDay || dayKey(Date.now()); S.nutri = S.nutri || {}; const k = S.nutri.skip = { ...(S.nutri.skip || {}) };
+    if (k[key]) delete k[key]; else k[key] = 1; save(); render(); toast(k[key] ? 'Tag zählt nicht mehr in der Statistik' : 'Tag zählt wieder'); },
   fPlan: () => { const key = ui.fDay || dayKey(Date.now()); S.nutri = S.nutri || {}; const p = S.nutri.plan = { ...(S.nutri.plan || {}) };
     if (p[key]) delete p[key]; else p[key] = 1;
     Object.keys(p).forEach(k => { if (k < shiftDay(key, -60)) delete p[k]; });

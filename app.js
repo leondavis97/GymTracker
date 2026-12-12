@@ -175,12 +175,12 @@ function lineChart(pts, unit = '') {
     <text x="${W - R}" y="${H - 6}" text-anchor="end">${dLbl(x1, x0)}</text>
     <text x="${W - R}" y="${T - 1}" text-anchor="end">${esc(unit)}</text></svg>`;
 }
-function barChart(vals, labels, hi = -1) {
+function barChart(vals, labels, hi = -1, dims = []) {
   const W = 320, H = 140, B = 22, T = 12, n = vals.length, gw = W / n, max = Math.max(1, ...vals);
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img">${vals.map((v, i) => {
     const h = (H - B - T) * v / max, x = i * gw + gw * 0.18, y = H - B - h;
-    return `<rect class="br ${v ? '' : 'dim'}" x="${x}" y="${v ? y : H - B - 3}" width="${gw * 0.64}" height="${v ? h : 3}" rx="4" ${i === hi ? '' : 'opacity=".75"'}/>`
-      + (v ? `<text x="${x + gw * 0.32}" y="${y - 3}" text-anchor="middle">${v}</text>` : '')
+    return `<rect class="br ${v && !dims[i] ? '' : 'dim'}" x="${x}" y="${v ? y : H - B - 3}" width="${gw * 0.64}" height="${v ? h : 3}" rx="4" ${i === hi ? '' : 'opacity=".75"'}/>`
+      + (v && n <= 12 ? `<text x="${x + gw * 0.32}" y="${y - 3}" text-anchor="middle">${v}</text>` : '')
       + (labels[i] ? `<text x="${x + gw * 0.32}" y="${H - 6}" text-anchor="middle">${labels[i]}</text>` : '');
   }).join('')}</svg>`;
 }
@@ -318,7 +318,7 @@ function viewHistory() {
 
 function viewStats() {
   const A = analyze();
-  if (!A.count) return `<div class="page-title">Statistik</div><div class="card empty"><i>📈</i>Nach deinem ersten Training siehst du hier Trends, Rekorde und mehr.</div>${achCard(A)}${bodyCard()}`;
+  if (!A.count) return `<div class="page-title">Statistik</div><div class="card empty"><i>📈</i>Nach deinem ersten Training siehst du hier Trends, Rekorde und mehr.</div>${achCard(A)}${typeof nutriAvgCard === 'function' ? nutriAvgCard() : ''}${bodyCard()}`;
       const firstWeek = weekStart(A.ws[0].start), nWeeks = Math.max(1, Math.round((weekStart(Date.now()) - firstWeek) / (7 * DAY)) + 1);
   // Wochen-Chart
   const cur = weekStart(Date.now()), wv = [], wl = [];
@@ -378,6 +378,7 @@ function viewStats() {
     ${musE.length ? musE.map(([m, n]) => `<div class="hbar"><span>${esc(m)}</span><div class="tr"><i style="width:${n / musMax * 100}%"></i></div><b>${n}</b></div>`).join('') : '<div class="muted small" style="margin-top:8px">Keine Daten in den letzten 30 Tagen.</div>'}
   </section>
   ${lcE.length ? `<section class="card"><h2>Orte</h2>${lcE.map(([id, v]) => { const l = locById(id); return `<div class="row between" style="margin-top:10px"><span>📍 ${esc(l ? l.name : 'Unbekannt')}</span><span class="muted small">${v.n}× · zuletzt ${fmtDate(v.last, { day: 'numeric', month: 'short' })}</span></div>`; }).join('')}</section>` : ''}
+  ${typeof nutriAvgCard === 'function' ? nutriAvgCard() : ''}
   ${bodyCard()}
   ${achCard(A)}`;
 }
