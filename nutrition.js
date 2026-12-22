@@ -45,17 +45,42 @@ function calcNeed(n) {
 
 /* ---------- Bewegung: verbrannte kcal schätzen ---------- */
 // Netto-kcal = (MET − 1) × kg × Stunden, damit der Grundumsatz nicht doppelt zählt
-const ACT_TYPES = [['run', 'Laufen', 9, '🏃'], ['bike', 'Radfahren', 7, '🚴'], ['walk', 'Gehen / Spazieren', 3.5, '🚶'], ['swim', 'Schwimmen', 7, '🏊'],
-  ['ball', 'Fußball / Ballsport', 7, '⚽'], ['hike', 'Wandern', 6, '🥾'], ['steps', 'Schritte', 0, '👣'], ['other', 'Sonstiges', 5, '✨']];
-const CARDIO_MET = [[/laufband|laufen|jogg/i, 8], [/rad|bike|spinning|ergometer/i, 7], [/cross/i, 6], [/ruder/i, 7], [/stepper|treppe/i, 8]];
-const STRENGTH_MET = 4;
+/* MET-Werte aus dem 2024 Adult Compendium of Physical Activities (Herrmann et al., pacompendium.com), Code in Klammern.
+   Netto-kcal = (MET − 1) × kg × Stunden, damit der Grundumsatz (1 MET) nicht doppelt zählt.
+   Stufen: [Schlüssel, Name, Zusatz, MET, Code, km/h (nur Gehen, für Schritte)] */
+const WALK_LV = [['slow', 'Gemütlich', 'ca. 3,5 km/h', 2.8, '17152', 3.5], ['normal', 'Normal', 'ca. 5 km/h', 3.8, '17190', 5],
+  ['brisk', 'Zügig', 'ca. 6 km/h', 4.8, '17200', 6], ['fast', 'Sehr zügig', 'ca. 6,7 km/h', 5.5, '17220', 6.7]];
+const ACT_TYPES = [
+  ['run', 'Laufen', '🏃', [['8', '8 km/h', '7:30 min/km', 8.5, '12030'], ['10', '9,7 km/h', '6:10 min/km', 9.3, '12050'], ['11', '11,3 km/h', '5:20 min/km', 11, '12070'],
+    ['13', '12,9 km/h', '4:40 min/km', 12, '12090'], ['14', '14,5 km/h', '4:10 min/km', 13, '12110']], 1],
+  ['bike', 'Radfahren', '🚴', [['slow', 'Gemütlich', 'unter 16 km/h', 4, '01010'], ['light', 'Locker', '16–19 km/h', 6.8, '01020'], ['mod', 'Zügig', '19–22 km/h', 8, '01030'],
+    ['fast', 'Schnell', '22–26 km/h', 10, '01040'], ['spin', 'Spinning-Kurs', '', 9, '01270']], 1],
+  ['walk', 'Gehen', '🚶', WALK_LV, 1],
+  ['steps', 'Schritte', '👣', WALK_LV, 1],
+  ['swim', 'Schwimmen', '🏊', [['leisure', 'Plantschen', 'keine Bahnen', 6, '18310'], ['breast', 'Brust', 'gemütlich', 5.3, '18265'], ['crawl', 'Kraul', 'langsam', 5.8, '18240'],
+    ['crawl2', 'Kraul', 'zügig', 8, '18290']], 1],
+  ['ball', 'Ballsport', '⚽', [['soccer', 'Fußball', 'Freizeit', 7, '15610'], ['basket', 'Basketball', '', 7.5, '15055'], ['tennis', 'Tennis', '', 6.8, '15675'],
+    ['volley', 'Volleyball', 'Freizeit', 4, '15710'], ['badminton', 'Badminton', 'Freizeit', 5.5, '15030'], ['tt', 'Tischtennis', '', 4, '15660']], 0],
+  ['hike', 'Wandern', '🥾', [['slow', 'Langsam', '', 3.8, '17081'], ['normal', 'Normal', '', 5.3, '17082'], ['cross', 'Querfeldein', '', 6, '17080']], 1],
+  ['cross', 'Crosstrainer', '🌀', [['mod', 'Moderat', '', 5, '02048'], ['vig', 'Intensiv', '', 9, '02049']], 0],
+  ['row', 'Rudergerät', '🚣', [['mod', 'Moderat', 'unter 100 W', 5, '02071'], ['100', 'Kräftig', '100–149 W', 7.5, '02072'], ['150', 'Hart', '150–199 W', 11, '02073']], 0],
+  ['yoga', 'Yoga / Pilates', '🧘', [['yoga', 'Yoga', '', 2.3, '02175'], ['power', 'Power Yoga', '', 4, '02160'], ['pilates', 'Pilates', '', 2.8, '02105']], 0],
+  ['dance', 'Tanzen', '💃', [['slow', 'Langsam', 'Walzer, Foxtrott', 3, '03040'], ['jazz', 'Modern / Jazz', '', 5, '03010'], ['party', 'Intensiv', 'Disco, Linedance', 9.8, '03031']], 1],
+  ['other', 'Sonstiges', '✨', [], 0]];
+// Training im Tracker: Kraft = „Resistance training, multiple exercises, 8–15 reps“ (02054), Cardio-Geräte nach Name
+const CARDIO_MET = [[/laufband|laufen|jogg/i, 7.5], [/spinning/i, 9], [/rad|bike|ergometer/i, 6.8], [/cross/i, 5], [/ruder/i, 5], [/stepper|treppe/i, 9.3]];
+const STRENGTH_MET = 3.5;
 const bodyKg = () => num(lastBodyKg()) || num(S.nutri && S.nutri.weight) || 75;
 const sportOn = () => !!(S.nutri && S.nutri.sport);
 const actType = t => ACT_TYPES.find(a => a[0] === t) || ACT_TYPES[ACT_TYPES.length - 1];
-function actKcal(type, min, steps) {
-  const kg = bodyKg();
-  if (type === 'steps') return Math.round(num(steps) * 0.0005 * kg / 10) * 10;
-  return Math.round((actType(type)[2] - 1) * kg * num(min) / 60 / 10) * 10;
+const actLv = (t, lv) => { const a = actType(t); return a[3].find(x => x[0] === lv) || a[3][a[4]]; };
+// Schrittlänge ≈ 41,5 % der Körpergröße (gängige Faustregel), ohne Größe 175 cm
+const stepLen = () => (num(S.nutri && S.nutri.height) || 175) * 0.415 / 100;
+const stepsKm = (steps, km) => num(km) || num(steps) * stepLen() / 1000;
+function actKcal(type, min, steps, lv, km) {
+  const L = actLv(type, lv); if (!L) return 0;
+  const h = type === 'steps' ? stepsKm(steps, km) / L[5] : num(min) / 60;
+  return Math.round((L[3] - 1) * bodyKg() * h / 10) * 10;
 }
 function workoutKcal(w) {
   if (!w.end) return 0;
@@ -79,7 +104,8 @@ function dayBurn(key) {
   const ws = S.workouts.filter(w => dayKey(w.start) === key && (w.end || !planned(key))).map(w => ({ icon: '🏋️', label: w.plan || 'Training', sub: fmtDur(w.end - w.start), kcal: workoutKcal(w) }));
   if (planned(key) && !doneOn(key)) ws.push({ icon: '🗓', label: 'Gym geplant', sub: 'Schätzung aus deinen letzten Trainings', kcal: planKcal(), plan: true });
   const as = (S.acts || []).filter(a => a.day === key).map(a => { const t = actType(a.type);
-    return { icon: t[3], label: a.type === 'other' && a.name ? a.name : t[1], sub: a.type === 'steps' ? `${fmt(a.steps, 0)} Schritte` : `${fmt(a.min, 0)} min`, kcal: a.kcal, id: a.id }; });
+    const L = actLv(a.type, a.lvl), lvl = a.lvl && L ? ` · ${L[1]}` : '';
+    return { icon: t[2], label: a.type === 'other' && a.name ? a.name : t[1], sub: (a.type === 'steps' ? `${fmt(a.steps, 0)} Schritte${a.km ? ` · ${fmt(a.km, 1)} km` : ''}` : `${fmt(a.min, 0)} min`) + lvl, kcal: a.kcal, id: a.id }; });
   return [...ws, ...as];
 }
 // Tagesziel inkl. Bewegung (Zusatz-kcal gehen in die Kohlenhydrate)
@@ -252,13 +278,16 @@ function foodSheetHTML(s) {
     <div id="fScanMsg" class="muted small" style="text-align:center;margin:8px 0">${esc(s.msg || 'Kamera wird gestartet…')}</div>
     <label class="field" for="fCode">Oder Nummer unter dem Barcode eintippen</label>
     <div class="row"><input id="fCode" inputmode="numeric" placeholder="z. B. 4000417025005" class="grow" enterkeyhint="search"><button class="btn primary" data-a="fCodeGo">Suchen</button></div>`;
-  if (s.type === 'fActS') { const st = s.type2 === 'steps';
+  if (s.type === 'fActS') { const st = s.type2 === 'steps', A = actType(s.type2), L = actLv(s.type2, s.lvl);
     return `<h2>${s.id ? 'Aktivität bearbeiten' : 'Aktivität eintragen'}</h2>
-    <div class="chips" style="margin-top:10px">${ACT_TYPES.map(([v, l, , ic]) => `<button class="chip ${s.type2 === v ? 'on' : ''}" data-a="fActType" data-v="${v}">${ic} ${l}</button>`).join('')}</div>
+    <div class="chips" style="margin-top:10px">${ACT_TYPES.map(([v, l, ic]) => `<button class="chip ${s.type2 === v ? 'on' : ''}" data-a="fActType" data-v="${v}">${ic} ${l}</button>`).join('')}</div>
     ${s.type2 === 'other' ? `<label class="field" for="faName">Was?</label><input id="faName" value="${esc(s.name || '')}" placeholder="z. B. Klettern">` : ''}
+    ${A[3].length ? `<label class="field">${['run', 'walk', 'steps'].includes(s.type2) ? 'Tempo' : s.type2 === 'ball' ? 'Sportart' : 'Intensität'}</label>
+      <div class="chips">${A[3].map(x => `<button class="chip lv ${x === L ? 'on' : ''}" data-a="fActLv" data-v="${x[0]}">${x[1]}${x[2] ? `<small>${x[2]}</small>` : ''}</button>`).join('')}</div>` : ''}
     <div class="row"><div class="grow"><label class="field" for="faAmt">${st ? 'Schritte' : 'Dauer (Minuten)'}</label><input id="faAmt" data-n="act" inputmode="numeric" value="${esc(st ? s.steps || '' : s.min || '')}" placeholder="${st ? 'z. B. 8000' : 'z. B. 30'}"></div>
+      ${st ? `<div class="grow"><label class="field" for="faKm">Strecke (km)</label><input id="faKm" data-n="actkm" inputmode="decimal" value="${esc(s.km || '')}" placeholder="optional"></div>` : ''}
       <div class="grow"><label class="field" for="faK">Verbrannt (kcal)</label><input id="faK" data-n="actk" inputmode="numeric" value="${esc(s.kcal || '')}"></div></div>
-    <div class="muted small" style="margin-top:8px">Geschätzt aus Dauer und deinem Gewicht (${fmt(bodyKg(), 1)} kg), ohne Grundumsatz. Hast du einen genaueren Wert, z. B. von der Uhr, trag ihn einfach ein.</div>
+    <div class="muted small" id="faHint" style="margin-top:8px">${actHint(s)}</div>
     <button class="big primary" data-a="fSaveAct">Speichern</button>
     ${s.id ? '<button class="link danger" style="display:block;margin:0 auto" data-a="fDelAct">Löschen</button>' : ''}`; }
   if (s.type === 'fCalc') { const n = s.n, r = calcNeed(n), tg = s.t;
@@ -588,16 +617,18 @@ Object.assign(ACT, {
   fDelFood: async () => { const id = ui.sheet.id; if (!await ask('Lebensmittel aus deiner Liste löschen? Einträge bleiben erhalten.', 'Löschen')) return; S.foods = S.foods.filter(f => f.id !== id); ui.sheet = null; save(); render(); },
   fAct: d => {
     const a = d.id && (S.acts || []).find(x => x.id === d.id);
-    ui.sheet = a ? { type: 'fActS', id: a.id, type2: a.type, min: a.min ? String(a.min) : '', steps: a.steps ? String(a.steps) : '', kcal: String(a.kcal), name: a.name || '', kEd: true }
-      : { type: 'fActS', type2: 'run', min: '', steps: '', kcal: '' };
+    ui.sheet = a ? { type: 'fActS', id: a.id, type2: a.type, lvl: a.lvl, min: a.min ? String(a.min) : '', steps: a.steps ? String(a.steps) : '', km: a.km ? inVal(a.km) : '', kcal: String(a.kcal), name: a.name || '', kEd: true }
+      : { type: 'fActS', type2: 'run', min: '', steps: '', km: '', kcal: '' };
     render();
   },
-  fActType: d => { const s = ui.sheet; readAct(); s.type2 = d.v; if (!s.kEd) s.kcal = autoK(s); render(); },
+  fActType: d => { const s = ui.sheet; readAct(); const walkish = t => t === 'walk' || t === 'steps'; if (!(walkish(s.type2) && walkish(d.v))) s.lvl = null; s.type2 = d.v; if (!s.kEd) s.kcal = autoK(s); render(); },
+  fActLv: d => { const s = ui.sheet; readAct(); s.lvl = d.v; s.kEd = false; s.kcal = autoK(s); render(); },
   fSaveAct: () => {
     const s = ui.sheet; readAct(); const k = num(s.kcal);
     if (!k) return toast(s.type2 === 'steps' ? 'Bitte Schritte oder kcal eintragen' : 'Bitte Dauer oder kcal eintragen');
     S.acts = S.acts || [];
-    const data = { type: s.type2, min: num(s.min), steps: num(s.steps), kcal: Math.round(k), ...(s.type2 === 'other' && s.name ? { name: s.name } : {}) };
+    const L = actLv(s.type2, s.lvl);
+    const data = { type: s.type2, min: num(s.min), steps: num(s.steps), kcal: Math.round(k), ...(L ? { lvl: L[0] } : {}), ...(s.type2 === 'steps' && num(s.km) ? { km: num(s.km) } : {}), ...(s.type2 === 'other' && s.name ? { name: s.name } : {}) };
     const a = s.id && S.acts.find(x => x.id === s.id);
     if (a) { Object.keys(a).forEach(x => { if (!['id', 'day', 't'].includes(x)) delete a[x]; }); Object.assign(a, data); }
     else S.acts.push({ id: uid(), day: ui.fDay || dayKey(Date.now()), t: Date.now(), ...data });
@@ -629,9 +660,18 @@ function syncBuiltin() {
   if (ch) save();
 }
 VIEWS.food = () => { if (!synced) syncBuiltin(); return viewFood(); };
-const autoK = s => { const k = actKcal(s.type2, s.min, s.steps); return k ? String(k) : ''; };
+const autoK = s => { const k = actKcal(s.type2, s.min, s.steps, s.lvl, s.km); return k ? String(k) : ''; };
+function actHint(s) {
+  const L = actLv(s.type2, s.lvl);
+  if (!L) return 'Dafür gibt es keinen Richtwert. Trag die kcal von deiner Uhr oder deinem Gerät ein.';
+  const src = `MET ${fmt(L[3], 1)} laut Compendium of Physical Activities (${L[4]})`;
+  if (s.type2 === 'steps') { const km = stepsKm(s.steps, s.km);
+    return `${km ? `${num(s.km) ? '' : '≈ '}${fmt(km, 1)} km, ≈ ${fmt(km / L[5] * 60, 0)} min bei ${L[2]}. ` : ''}${num(s.km) ? '' : `Strecke aus Schrittlänge ≈ 41,5 % deiner Größe (Faustregel). Genauer: km aus Health/Uhr eintragen. `}${src}, ${fmt(bodyKg(), 1)} kg, ohne Grundumsatz.`; }
+  return `${src}, ${fmt(bodyKg(), 1)} kg, ohne Grundumsatz. Hast du einen genaueren Wert von der Uhr, trag ihn einfach ein.`;
+}
+const updAct = s => { if (!s.kEd) { s.kcal = autoK(s); const k = $('#faK'); if (k) k.value = s.kcal; } const h = $('#faHint'); if (h) h.textContent = actHint(s); };
 function readAct() { const s = ui.sheet, a = $('#faAmt'), k = $('#faK'), n = $('#faName');
-  if (a) { if (s.type2 === 'steps') s.steps = a.value; else s.min = a.value; } if (k) s.kcal = k.value; if (n) s.name = n.value.trim(); }
+  if (a) { if (s.type2 === 'steps') s.steps = a.value; else s.min = a.value; } if (k) s.kcal = k.value; if (n) s.name = n.value.trim(); const km = $('#faKm'); if (km) s.km = km.value; }
 function readTargets() { const s = ui.sheet; ['k', 'p', 'c', 'f'].forEach(k => { const el = $('#ft_' + k); if (el) s.t[k] = num(el.value); }); }
 
 // Eingaben in den Ernährungs-Sheets (wird aus dem globalen input-Handler aufgerufen)
@@ -641,7 +681,8 @@ function foodInput(t) {
   if (t.id && t.id.startsWith('ft_')) { s.t[t.id.slice(3)] = num(t.value); return true; }
   if (t.id === 'fG') { s.amt = t.value; updAmount(s); return true; }
   if (t.dataset.n === 'cpg') { copyInput(t); return true; }
-  if (t.dataset.n === 'act') { if (s.type2 === 'steps') s.steps = t.value; else s.min = t.value; if (!s.kEd) { s.kcal = autoK(s); const k = $('#faK'); if (k) k.value = s.kcal; } return true; }
+  if (t.dataset.n === 'act') { if (s.type2 === 'steps') s.steps = t.value; else s.min = t.value; updAct(s); return true; }
+  if (t.dataset.n === 'actkm') { s.km = t.value; updAct(s); return true; }
   if (t.dataset.n === 'actk') { s.kcal = t.value; s.kEd = !!t.value; return true; }
   if (t.dataset.n === 'calc') {
     s.n[t.dataset.k] = t.value; const r = calcNeed(s.n);
